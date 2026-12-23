@@ -38,7 +38,7 @@ These files were optimized as plain GLB 2.0 (`EXT_texture_webp` + `KHR_mesh_quan
 | 3d_environment_and_props.glb | Homestead yard props and trail-side dressing |
 | stylized_mushrooms.glb | Homestead and creek undergrowth |
 | stylized_nature_diorama.glb | Homestead backdrop and trail verge |
-| seaside_fishermen_diorama.glb | Hoofprint Bay coastal diorama |
+| seaside_fishermen_diorama.glb | Wattle Cove coastal diorama |
 | hand_painted_forest.glb | Creek and Gumtree Ridge forest backdrop |
 | stylized_enchanted_forest_diorama.glb | Lookout and ridge forest diorama |
 | sagano_bamboo_forest.glb | Lookout and ridge trail forest |

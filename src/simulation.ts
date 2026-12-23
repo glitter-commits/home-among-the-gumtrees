@@ -233,3 +233,8 @@ export function rideHorse(s: State): Result {
   const title='A ride along Gumtree Ridge',text='The sound of hooves on the old trail, gum leaves overhead, and the golden light on the paddocks. A day worth remembering.';
   remember(s,title,text,'leaf');return {ok:true,title,text,interest:'courage'};
 }
+export function recordRideMemory(s: State, title: string, text: string): Result {
+  if (!s.started || s.year >= MAX_YEARS) return { ok: false, title: 'Practice ride', text: 'Begin a story to keep a riding memory.' };
+  remember(s, title, text, 'leaf');
+  return { ok: true, title, text, interest: 'courage' };
+}

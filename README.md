@@ -66,7 +66,7 @@ Open Home_Among_the_Gums_3D.html or run Launch-3D.cmd and use Horse riding on th
 The source ZIP includes public assets; Launch-3D.cmd builds dist locally with Node.js 24+ and serves it.
 
 ## Public staged 3D scenery
-Homestead, creek, lookout, Hoofprint Bay and Gumtree Ridge now load the public staged nature, bushland, homestead and coastal GLBs with the stock Three.js loader. Heavy rocky terrain is lazy-loaded so the first ride stays responsive. Missing models fall back to simple placeholder scenery without interrupting play. The separate portable HTML includes everything and requires no Node installation. Optional synthesized hoof sounds can be enabled using the riding HUD.
+Homestead, creek, lookout, Wattle Cove and Gumtree Ridge now load the public staged nature, bushland, homestead and coastal GLBs with the stock Three.js loader. Heavy rocky terrain is lazy-loaded so the first ride stays responsive. Missing models fall back to simple placeholder scenery without interrupting play. The separate portable HTML includes everything and requires no Node installation. Optional synthesized hoof sounds can be enabled using the riding HUD.
 
 ## Version 0.5 — Equestrian overhaul
 This is a non-destructive continuation of v0.4. The family game, save format, locations, trail route, keyboard shortcuts and 18 referenced assets remain intact. The model is the same Arabian supplied by Ruby, optimized to 159,999 triangles from 800,000 with the original texture set. The original mesh remains in v0.4.
@@ -78,6 +78,8 @@ This is a non-destructive continuation of v0.4. The family game, save format, lo
 - R: switch between rising and seated trot; G: groom; F: feed; T: secure/remove tack (on foot, near the horse).
 - Hoof sounds and steady camera toggles in top bar. Touch controls remain available.
 - Horse trust, comfort and care cooldowns are session-only. The family save format is unchanged; completing the trail still creates the existing family memory once.
+- Bond levels 1–4 unlock gaits and jumping. Brush, hoof-pick, treats and paddock tending live in the saddlebags. Shift matches spur cadence, Q calms a spooked horse, H whistles or hitches, and trail courses award gold, silver or bronze ribbons that also enter the Memory Book.
+- The coastal location is Wattle Cove: salt air, fishermen and the evening tide.
 
 ### Implementation / verification
 - Planted stance anchors in world space and anticipated swing placement; ground height, surface normal and procedural 3D two-bone IK. Reach is limited to avoid dislocated joints. Walk is four-beat, trot diagonal two-beat, canter three-beat and gallop four-beat with left/right leads.

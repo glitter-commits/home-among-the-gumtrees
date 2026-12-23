@@ -1,3 +1,4 @@
+import {defaultHorseGear,tickHorseSystems,careAction,syncBond} from './horse-systems.js';
 export const GAITS=Object.freeze([
  {name:'Walk',speed:1.8,frequency:1.35,step:.62,energy:0},
  {name:'Trot',speed:4.1,frequency:1.85,step:1.02,energy:0},
@@ -12,20 +13,19 @@ const C=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function distanceToSegment(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=C(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);}
 export function trackDistance(x,z){return Math.min(...TRAIL.slice(1).map((b,i)=>distanceToSegment(x,z,TRAIL[i],b)));}
 export function groundHeight(x,z){const d=trackDistance(x,z);const n=.78*Math.sin(x*.05)+.45*Math.sin(z*.071)+.34*Math.sin((x+z)*.10);return n*(.4+.6*C(d/14,0,1))+.20*Math.sin(x*.17+z*.05)*C(d/10,0,1);}
-export function newRide(){return {x:0,z:14,heading:0,speed:0,stamina:100,gait:0,vertical:0,vy:0,air:false,airTime:0,landing:0,turn:0,jumpBuffer:0,checkpoint:0,complete:false,travel:0,jumps:0,attempted:false,stumble:0,hitLog:-1,trust:55,comfort:85,saddled:true,careCooldown:0,feedCooldown:0,help:''};}
+export function newRide(){return {x:0,z:14,heading:0,speed:0,stamina:100,gait:0,vertical:0,vy:0,air:false,airTime:0,landing:0,turn:0,jumpBuffer:0,checkpoint:0,complete:false,travel:0,jumps:0,attempted:false,stumble:0,hitLog:-1,trust:55,comfort:85,saddled:true,careCooldown:0,feedCooldown:0,help:'',...defaultHorseGear()};}
 export function careHorse(ride,action){
- if(ride.air||ride.speed>.15)return {ok:false,text:'Stop and dismount first.'};
- if(action==='groom'){if(ride.careCooldown>0)return {ok:false,text:'Your horse is already groomed.'};ride.careCooldown=15;ride.trust=C(ride.trust+10,0,100);ride.comfort=C(ride.comfort+15,0,100);return {ok:true,text:'Brushed and relaxed. Trust +10.'};}
- if(action==='feed'){if(ride.feedCooldown>0)return {ok:false,text:'Let your horse finish its feed.'};ride.feedCooldown=35;ride.stamina=C(ride.stamina+18,0,100);ride.trust=C(ride.trust+4,0,100);return {ok:true,text:'A small feed and a break. Stamina +18.'};}
- if(action==='tack'){ride.saddled=!ride.saddled;return {ok:true,text:ride.saddled?'Tack secured. Ready to mount.':'Tack removed. Give your horse a rest.'};}
- return {ok:false,text:'Unknown care action.'};
+ return careAction(ride,action);
 }
 export function stepRide(ride,input,dt){
  dt=C(dt,0,.20);if(dt===0)return ride;
  if(input.jump)ride.jumpBuffer=.16;
  ride.careCooldown=Math.max(0,ride.careCooldown-dt);ride.feedCooldown=Math.max(0,ride.feedCooldown-dt);
+ tickHorseSystems(ride,dt);
+ if(ride.hitched){ride.speed=0;ride.turn=0;return ride;}
  const steps=Math.ceil(dt/.0125),h=dt/steps;
  for(let k=0;k<steps;k++)advance(ride,input,h);
+ syncBond(ride);
  return ride;
 }
 function advance(ride,input,dt){
@@ -33,9 +33,12 @@ function advance(ride,input,dt){
  ride.jumpBuffer=Math.max(0,ride.jumpBuffer-dt);ride.landing=Math.max(0,ride.landing-dt*2.8);
  let gait=ride.gait;if(ride.stamina<7&&gait===3)gait=2;if(ride.stamina<3&&gait===2)gait=1;
  const cap=GAITS[gait].speed,forward=!!input.forward,brake=!!input.brake;
- const target=brake?0:forward?cap:0,accel=target>ride.speed?2.75:brake?6.4:1.75;
+ const sliding=brake&&!ride.air&&ride.speed>6.1;
+ if(sliding){ride.sliding=.55;ride.dust=.7;}
+ const target=brake?0:forward?cap:0,accel=target>ride.speed?2.75:brake?(sliding?11.8:6.4):1.75;
  if(!ride.air)ride.speed+=C(target-ride.speed,-accel*dt,accel*dt);
  else ride.speed=Math.max(0,ride.speed-(brake?.7:.07)*dt);
+ if((ride.spook||0)>.55&&forward)ride.speed=Math.min(ride.speed,GAITS[1].speed);
  if(ride.speed<.025&&target===0)ride.speed=0;
  const desired=C(input.steer??0,-1,1)*(ride.speed>.1?(1.5/(1+ride.speed*.17)):.62)*(ride.air?.18:1);
  ride.turn+=(desired-ride.turn)*(1-Math.exp(-dt*7));ride.heading+=ride.turn*dt;
@@ -45,13 +48,14 @@ function advance(ride,input,dt){
  ride.x=nx;ride.z=nz;
  if(nx<=-76||nx>=80||nz<=-45||nz>=86){ride.speed=0;ride.turn=0;}
  for(let i=0;i<LOGS.length;i++){const o=LOGS[i],localX=(nx-o.x)*Math.cos(o.angle)-(nz-o.z)*Math.sin(o.angle),localZ=(nx-o.x)*Math.sin(o.angle)+(nz-o.z)*Math.cos(o.angle);
-  if(Math.abs(localX)<o.radius&&Math.abs(localZ)<.40&&ride.vertical<.52){ride.x=oldx;ride.z=oldz;ride.speed=Math.min(ride.speed,.1);if(ride.hitLog!==i){ride.stumble=.85;ride.hitLog=i;ride.trust=C(ride.trust-2,0,100);ride.help='Horse refused the log. Approach steadily and jump before reaching it.';}}
+  if(Math.abs(localX)<o.radius&&Math.abs(localZ)<.40&&ride.vertical<.52){ride.x=oldx;ride.z=oldz;ride.speed=Math.min(ride.speed,.1);if(ride.hitLog!==i){ride.stumble=.85;ride.hitLog=i;ride.trust=C(ride.trust-2,0,100);ride.refusal=true;ride.help='Horse refused the log. Calm or groom, then approach steadily and jump.';}}
   if(Math.hypot(nx-o.x,nz-o.z)>3.5&&ride.hitLog===i)ride.hitLog=-1;
  }
  ride.stumble=Math.max(0,ride.stumble-dt);
  ride.travel+=Math.hypot(ride.x-oldx,ride.z-oldz);
- const exertion=ride.speed>8.1?8.5:ride.speed>4.85?1.8:0,drain=exertion*(1+(100-ride.comfort)*.004);
+ const exertion=ride.speed>8.1?8.5:ride.speed>4.85?1.8:0,spurSave=ride.spur>.8?.62:ride.spur>.2?.88:1,drain=exertion*(1+(100-ride.comfort)*.004)*spurSave;
  ride.stamina=C(ride.stamina+(ride.speed<.1?6:exertion>0?-drain:3.2)*dt,0,100);
+ ride.spur=Math.max(0,(ride.spur||0)-dt*1.4);
  if(ride.speed>8.1)ride.comfort=C(ride.comfort-.40*dt,0,100);else if(ride.speed<.1)ride.comfort=C(ride.comfort+.5*dt,0,100);
  if(!ride.complete){const cp=CHECKPOINTS[ride.checkpoint];if(Math.hypot(ride.x-cp.x,ride.z-cp.z)<7){ride.checkpoint++;ride.trust=C(ride.trust+1,0,100);if(ride.checkpoint===CHECKPOINTS.length)ride.complete=true;}}
 }
