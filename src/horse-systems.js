@@ -79,12 +79,16 @@ export function syncBond(ride) {
   return ride.bond;
 }
 
-export function tickHorseSystems(ride, dt) {
+export function tickCare(ride, dt) {
   ride.hoofCooldown = Math.max(0, (ride.hoofCooldown || 0) - dt);
   ride.paddockCooldown = Math.max(0, (ride.paddockCooldown || 0) - dt);
   ride.brushCooldown = Math.max(0, (ride.brushCooldown || 0) - dt);
   ride.treatCooldown = Math.max(0, (ride.treatCooldown || 0) - dt);
   ride.calmCooldown = Math.max(0, (ride.calmCooldown || 0) - dt);
+}
+
+export function tickHorseSystems(ride, dt) {
+  tickCare(ride, dt);
   ride.spurWindow = Math.max(0, (ride.spurWindow || 0) - dt);
   ride.sliding = Math.max(0, (ride.sliding || 0) - dt);
   ride.dust = Math.max(0, (ride.dust || 0) - dt);
@@ -132,13 +136,19 @@ export function careAction(ride, action) {
     case 'brush': {
       if ((ride.brushCooldown || ride.careCooldown || 0) > 0) return { ok: false, text: 'Your horse is already brushed.' };
       if (ride.saddlebag && ride.saddlebag.brush < 1) return { ok: false, text: 'The brush is not in the saddlebags.' };
+      const before = bondFromTrust(ride.trust);
+      const gain = Math.min(10, 100 - ride.trust);
+      const recovery = Math.min(8, 100 - ride.stamina);
+      ride.stamina += recovery;
       ride.brushCooldown = 12;
       ride.careCooldown = 15;
       ride.trust = clamp(ride.trust + 10);
       ride.comfort = clamp(ride.comfort + 15);
       ride.refusal = false;
       syncBond(ride);
-      return { ok: true, text: 'Brushed and relaxed. Trust +10.' };
+      const after = bondFromTrust(ride.trust);
+      const reward = after.level > before.level ? ' · ' + after.label + ' bond reached' : '';
+      return { ok: true, text: 'Brushed · Trust +' + gain.toFixed(0) + ' · Stamina +' + recovery.toFixed(0) + reward };
     }
     case 'hoof': {
       if ((ride.hoofCooldown || 0) > 0) return { ok: false, text: 'Those hooves were just picked.' };

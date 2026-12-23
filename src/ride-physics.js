@@ -31,7 +31,12 @@ export function stepRide(ride,input,dt){
 function advance(ride,input,dt){
  const oldx=ride.x,oldz=ride.z,previousSpeed=ride.speed;
  ride.jumpBuffer=Math.max(0,ride.jumpBuffer-dt);ride.landing=Math.max(0,ride.landing-dt*2.8);
- let gait=ride.gait;if(ride.stamina<7&&gait===3)gait=2;if(ride.stamina<3&&gait===2)gait=1;
+ // Keep the selected gait, but give the horse time to recover before accelerating again.
+ if(ride.stamina<3)ride.recovering=true;
+ if(ride.stamina>=24)ride.recovering=false;
+ if(ride.stamina<7)ride.windDown=true;
+ if(ride.stamina>=30)ride.windDown=false;
+ const gait=Math.min(ride.gait,ride.recovering?1:ride.windDown?2:3);
  const cap=GAITS[gait].speed,forward=!!input.forward,brake=!!input.brake;
  const sliding=brake&&!ride.air&&ride.speed>6.1;
  if(sliding){ride.sliding=.55;ride.dust=.7;}

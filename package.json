@@ -7,7 +7,7 @@
     "dev": "node scripts/build.mjs && node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --experimental-strip-types --test tests/simulation.test.ts",
-    "test:riding": "node tests/ride.test.mjs && node tests/equestrian.test.mjs && node tests/horse-systems.test.mjs",
+    "test:riding": "node tests/ride.test.mjs && node tests/equestrian.test.mjs && node tests/horse-systems.test.mjs && node tests/bush.test.mjs",
     "test:assets": "node tests/assets.test.mjs && node tests/staged-assets.test.mjs",
     "build:portable": "node scripts/build-portable.mjs"
   },
