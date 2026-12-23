@@ -14,17 +14,20 @@ function local(ride,x,z){const s=Math.sin(ride.heading),c=Math.cos(ride.heading)
 export function advanceMotion(m,ride,dt,height=groundHeight){
  dt=clamp(dt,0,.20);const moving=ride.speed>.12,active=clamp(ride.speed/1.4,0,1),gait=gaitAtSpeed(ride.speed,m.gait);
  if(gait!==m.gait){m.previousGait=m.gait;m.gait=gait;m.blend=0;}m.blend=Math.min(1,m.blend+dt*3.4);
- const a=GAIT_PROFILES[m.previousGait],b=GAIT_PROFILES[gait],cadence=lerp(a.cadence,b.cadence,m.blend)*clamp(ride.speed/GAITS[gait].speed,.15,1.45);
+ const blend=m.blend*m.blend*(3-2*m.blend);
+ const a=GAIT_PROFILES[m.previousGait],b=GAIT_PROFILES[gait],cadence=lerp(a.cadence,b.cadence,blend)
+   *clamp(ride.speed/lerp(GAITS[m.previousGait].speed,GAITS[gait].speed,blend),.15,1.45);
  if(moving&&!ride.air)m.phase+=dt*cadence;
- const phase=m.phase,stance=lerp(a.stance,b.stance,m.blend),lift=lerp(a.lift,b.lift,m.blend),forward=local(ride,0,1),back=local(ride,0,-1),left=local(ride,-.4,0),right=local(ride,.4,0),slope=Math.atan2(height(...forward)-height(...back),2),rollSlope=Math.atan2(height(...right)-height(...left),.8);
+ const phase=m.phase,stance=lerp(a.stance,b.stance,blend),lift=lerp(a.lift,b.lift,blend),forward=local(ride,0,1),back=local(ride,0,-1),left=local(ride,-.4,0),right=local(ride,.4,0),slope=Math.atan2(height(...forward)-height(...back),2),rollSlope=Math.atan2(height(...right)-height(...left),.8);
  const accel=clamp((ride.speed-m.lastSpeed)/Math.max(dt,.001),-8,8);m.lastSpeed=ride.speed;
  // Grounded body compression creates reach for planted hooves.
- const bob=-.105-active*(gait*.034)+active*Math.sin(phase*2*Math.PI*(gait===1?2:1))*(.012+gait*.015);
+ const bounce=i=>-.034*i+Math.sin(phase*2*Math.PI*(i===1?2:1))*(.012+i*.015);
+ const bob=-.105+active*lerp(bounce(m.previousGait),bounce(gait),blend);
  const jumpPitch=ride.air?clamp(-ride.vy*.052,-.24,.22):0,land=ride.landing??0;
  const e=1-Math.exp(-dt*12);m.body=lerp(m.body,ride.air?-.045:bob-.10*land,e);m.pitch=lerp(m.pitch,ride.air?jumpPitch:-slope-.012*accel+Math.sin(phase*6.283)*active*(.013+gait*.024),e);m.roll=lerp(m.roll,clamp(rollSlope-((ride.turn??0)*ride.speed)*.015,-.18,.18),e);
  m.contacts=[];
  const feet=m.feet.map((f,i)=>{
-   const [rx,rz]=REST_FEET[i],rest=local(ride,rx,rz),offset=b.offsets[m.lead==='right'&&gait>=2?i^1:i],offA=a.offsets[i],d=wrap(offset-offA+.5)-.5,p=wrap(phase+offA+d*m.blend),onGround=p<stance;
+   const [rx,rz]=REST_FEET[i],rest=local(ride,rx,rz),offset=b.offsets[m.lead==='right'&&gait>=2?i^1:i],offA=a.offsets[i],d=wrap(offset-offA+.5)-.5,p=wrap(phase+offA+d*blend),onGround=p<stance;
    if(ride.air){f.initialized=false;f.contact=false;const fore=i<2,airT=clamp(ride.airTime??0,0,1),tuck=Math.sin(Math.PI*clamp(airT/.95,0,1));const pos=local(ride,rx,rz+(fore?.30:-.25)*tuck);return {x:pos[0],y:height(ride.x,ride.z)+ride.vertical+.055+.38*tuck,z:pos[1],contact:false,normal:[0,1,0]};}
    if(!moving){f.x=rest[0];f.z=rest[1];f.contact=true;f.initialized=true;return {x:f.x,y:height(f.x,f.z)+.055,z:f.z,contact:true,normal:groundNormal(f.x,f.z,height)};}
    const stepReach=clamp(ride.speed*stance/Math.max(cadence,.6)*.5,.10,.62);

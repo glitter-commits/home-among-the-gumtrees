@@ -11,7 +11,7 @@ export type DestinationId = typeof TOWN_DESTINATIONS[number]['id'];
 export type Child = { id: string; name: string; age: number; gender?: 'girl' | 'boy' | 'nonbinary'; bond: number; interests: Record<Interest, number> };
 export type Memory = { id: number; year: number; season: number; title: string; text: string; kind: string };
 export type State = {
-  version: 1; started: boolean; year: number; season: number; actionsLeft: number;
+  discoveries?: string[]; version: 1; started: boolean; year: number; season: number; actionsLeft: number;
   money: number; love: number; energy: number; garden: number; improvements: number;
   names: { you: string; partner: string; surname: string; town: string };
   children: Child[]; memories: Memory[]; performed: ActionId[]; resolved: string[];
@@ -216,6 +216,7 @@ export function validState(v: unknown): v is State {
   if (!v || typeof v !== 'object') return false;
   const s = v as State;
   return s.version === 1 && typeof s.started === 'boolean' && Number.isInteger(s.year) && s.year >= 0 && s.year <= MAX_YEARS
+    && (s.discoveries === undefined || (Array.isArray(s.discoveries) && s.discoveries.every(id => typeof id === "string")))
     && Number.isInteger(s.season) && s.season >= 0 && s.season < 4 && Number.isInteger(s.actionsLeft) && s.actionsLeft >= 0 && s.actionsLeft <= 3
     && [s.money, s.love, s.energy, s.garden, s.improvements].every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0)
     && !!s.names && Object.values(s.names).every(n => typeof n === 'string' && n.length <= 24) && ['you','partner','surname','town'].every(k => typeof s.names[k as keyof State['names']] === 'string')

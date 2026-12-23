@@ -89,11 +89,16 @@ function result(r:Result){
   persist();
   showDialog(h(r.title),`<div class="memory-decoration">${icon(r.interest==='curiosity'?'sprout':r.interest==='courage'?'compass':r.interest==='creativity'?'star':'heart')}</div><p class="dialog-story">${h(r.text)}</p>${r.interest?`<p class="gentle-note">A little more ${h(r.interest)}. A little more us.</p>`:''}<button class="primary" data-close>Keep this moment ${icon('check')}</button>`,'memory-result');
 }
+function saveFind(ids:string[], complete:boolean){
+  state.discoveries=ids;
+  if(complete)recordRideMemory(state,'From ridge to reef','We filled our field journal together, from the old shed to the tidal rocks at Wattle Cove.');
+  persist();
+}
 async function launchWorld3D(){
  if(world3dActive)return;
  if(location.protocol==='file:'&&!(globalThis as any).Gums3D){toast('The 3D world requires the included Launch 3D file. This offline HTML still supports the classic game.');return;}
  world3dActive=true;if(dialog.open)dialog.close();
- try{const {open3D}=(globalThis as any).Gums3D??await import('./world3d.js');await open3D({getState:()=>state,onAction:(kind:string,value:string)=>{
+ try{const {open3D}=(globalThis as any).Gums3D??await import('./world3d.js');await open3D({getState:()=>state,saveFind,onAction:(kind:string,value:string)=>{
   const r=kind==='visit'?visitTown(state,value as DestinationId):perform(state,value as ActionId);
   if(r.ok)persist();return r;
  },onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'3D world unavailable. Keep playing in 2D.');}
@@ -102,7 +107,7 @@ async function launchRiding(){
  if(world3dActive)return;
  if(location.protocol==='file:'&&!(globalThis as any).Gums3D){toast('Open the 3D portable version to ride.');return;}
  world3dActive=true;if(dialog.open)dialog.close();
- try{const {openRiding}=(globalThis as any).Gums3D??await import('./world3d.js');await openRiding({getState:()=>state,onComplete:()=>{const r=rideHorse(state);if(r.ok)persist();return r;},onMilestone:(entry:{title:string;text:string})=>{const r=recordRideMemory(state,entry.title,entry.text);if(r.ok)persist();return r;},onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'Horse riding unavailable.');}
+ try{const {openRiding}=(globalThis as any).Gums3D??await import('./world3d.js');await openRiding({getState:()=>state,saveFind,onComplete:()=>{const r=rideHorse(state);if(r.ok)persist();return r;},onMilestone:(entry:{title:string;text:string})=>{const r=recordRideMemory(state,entry.title,entry.text);if(r.ok)persist();return r;},onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'Horse riding unavailable.');}
 }
 function showTown(){
   const remaining=state.started&&state.year<MAX_YEARS&&state.actionsLeft>0&&!state.performed.includes('explore');
@@ -140,7 +145,7 @@ function turnSeason(){if(moment(state)){showMoment();return;}const r=nextSeason(
 function toggleSound(){
   sound=!sound;$('sound-btn').innerHTML=icon(sound?'volume':'mute');$('sound-btn').setAttribute('aria-pressed',String(sound));$('sound-btn').setAttribute('aria-label',sound?'Mute countryside sounds':'Turn on countryside sounds');
   if(!sound){clearInterval(birdTimer);void audio?.suspend();return;}
-  try {audio??=new AudioContext();void audio.resume();const chirp=()=>{if(!audio||document.hidden||!sound)return;const now=audio.currentTime;for(let i=0;i<3;i++){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(1400+i*270,now+i*.13);osc.frequency.exponentialRampToValueAtTime(2600-i*180,now+i*.13+.09);gain.gain.setValueAtTime(0,now+i*.13);gain.gain.linearRampToValueAtTime(.024,now+i*.13+.015);gain.gain.exponentialRampToValueAtTime(.001,now+i*.13+.12);osc.connect(gain).connect(audio.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.15);}};chirp();birdTimer=setInterval(chirp,7100);}catch{sound=false;$('sound-btn').setAttribute('aria-pressed','false');toast('Sound is unavailable in this browser.');}
+  try {audio??=new AudioContext();void audio.resume();const chirp=()=>{if(!audio||document.hidden||world3dActive||!sound)return;const now=audio.currentTime;for(let i=0;i<3;i++){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(1400+i*270,now+i*.13);osc.frequency.exponentialRampToValueAtTime(2600-i*180,now+i*.13+.09);gain.gain.setValueAtTime(0,now+i*.13);gain.gain.linearRampToValueAtTime(.024,now+i*.13+.015);gain.gain.exponentialRampToValueAtTime(.001,now+i*.13+.12);osc.connect(gain).connect(audio.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.15);}};chirp();birdTimer=setInterval(chirp,7100);}catch{sound=false;$('sound-btn').setAttribute('aria-pressed','false');toast('Sound is unavailable in this browser.');}
 }
 app.addEventListener('click',e=>{
   const target=(e.target as HTMLElement).closest<HTMLElement>('button,a');if(!target)return;
