@@ -108,3 +108,61 @@ export function enableShadows(model, castLimit = 100) {
     }
   });
 }
+
+const BUSH_TINT = new T.Color(0xc4b48a);
+const COVE_TINT = new T.Color(0xb7c4b0);
+
+function litStandardFrom(material) {
+  if (!material) return new T.MeshStandardMaterial({ color: 0xb7a57a, roughness: 0.86, metalness: 0.04 });
+  if (material.isMeshStandardMaterial || material.isMeshPhysicalMaterial) return material;
+  const next = new T.MeshStandardMaterial({
+    color: material.color ? material.color.clone() : new T.Color(0xb7a57a),
+    map: material.map || null,
+    normalMap: material.normalMap || null,
+    roughness: 0.86,
+    metalness: 0.04,
+    transparent: !!material.transparent,
+    opacity: material.opacity ?? 1,
+    side: material.side ?? T.FrontSide,
+    alphaTest: material.alphaTest || 0
+  });
+  material.dispose?.();
+  return next;
+}
+
+export function relightBushlandModel(model, { coast = false, distant = false } = {}) {
+  const tint = coast ? COVE_TINT : BUSH_TINT;
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const source = Array.isArray(o.material) ? o.material : [o.material];
+    const lit = source.map(material => {
+      const converted = litStandardFrom(material);
+      const m = converted.clone ? converted.clone() : converted;
+      m.metalnessMap = null;
+      m.metalness = Math.min(0.08, Number.isFinite(m.metalness) ? m.metalness : 0.04);
+      m.roughness = Math.max(0.62, Math.min(1, Number.isFinite(m.roughness) ? m.roughness : 0.86));
+      if (m.aoMap) m.aoMapIntensity = Math.min(m.aoMapIntensity ?? 1, distant ? 0.42 : 0.7);
+      if (m.normalMap) m.normalScale = m.normalScale || new T.Vector2(1, 1);
+      if (m.map) {
+        m.color.set(0xffffff);
+      } else if (m.color) {
+        const luma = 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b;
+        if (luma < 0.18) m.color.lerp(tint, 0.55);
+        else m.color.lerp(tint, distant ? 0.22 : 0.08);
+      } else {
+        m.color = tint.clone();
+      }
+      if (distant) {
+        m.emissive = tint.clone().multiplyScalar(0.08);
+        m.emissiveIntensity = 0.35;
+      }
+      m.envMapIntensity = distant ? 0.55 : 0.85;
+      m.needsUpdate = true;
+      return m;
+    });
+    o.material = Array.isArray(o.material) ? lit : lit[0];
+    o.receiveShadow = true;
+    if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+  });
+  return model;
+}

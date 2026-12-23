@@ -1,4 +1,4 @@
-import { load, save, start, newGame, perform, nextSeason, moment, choose, growFamily, improveHome, personality, lifePath, cleanName, validState, updateFamily, SEASONS, MAX_YEARS, TOWN_DESTINATIONS, visitTown, rideHorse, type DestinationId, type ActionId, type State, type Result } from './simulation.ts';
+import { load, save, start, newGame, perform, nextSeason, moment, choose, growFamily, improveHome, personality, lifePath, cleanName, validState, updateFamily, SEASONS, MAX_YEARS, TOWN_DESTINATIONS, visitTown, rideHorse, recordRideMemory, type DestinationId, type ActionId, type State, type Result } from './simulation.ts';
 import { createWorld, portraitData, townPreview } from './world.ts';
 
 const paths:Record<string,string>={
@@ -102,7 +102,7 @@ async function launchRiding(){
  if(world3dActive)return;
  if(location.protocol==='file:'&&!(globalThis as any).Gums3D){toast('Open the 3D portable version to ride.');return;}
  world3dActive=true;if(dialog.open)dialog.close();
- try{const {openRiding}=(globalThis as any).Gums3D??await import('./world3d.js');await openRiding({getState:()=>state,onComplete:()=>{const r=rideHorse(state);if(r.ok)persist();return r;},onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'Horse riding unavailable.');}
+ try{const {openRiding}=(globalThis as any).Gums3D??await import('./world3d.js');await openRiding({getState:()=>state,onComplete:()=>{const r=rideHorse(state);if(r.ok)persist();return r;},onMilestone:(entry:{title:string;text:string})=>{const r=recordRideMemory(state,entry.title,entry.text);if(r.ok)persist();return r;},onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'Horse riding unavailable.');}
 }
 function showTown(){
   const remaining=state.started&&state.year<MAX_YEARS&&state.actionsLeft>0&&!state.performed.includes('explore');

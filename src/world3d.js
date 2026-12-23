@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import { OrbitControls } from './vendor/controls/OrbitControls.js';
-import { loadGltfSilent, fitModel, playClips, enableShadows, PUBLIC_STAGED_ASSETS } from './glb-loader.js';
+import { loadGltfSilent, fitModel, playClips, enableShadows, relightBushlandModel, PUBLIC_STAGED_ASSETS } from './glb-loader.js';
 
 const LOCATIONS = [
  {id:'home',name:'Homestead',category:'Family',sub:'Your cottage and veggie patch',action:'Tend the garden',type:'action',value:'garden',hot:[4.5,3.2],models:[['cottage.glb',-2.5,-2,8.0,0],['raised_bed.glb',4.8,-.6,2.8,0],['well.glb',-6,-5.7,1.5,0],['lantern_post.glb',7,-6,.6,0],['little_house_game_ready.glb',-7.6,1.6,6.8,.55],['3d_environment_and_props.glb',7.4,-5.8,5.4,Math.PI],['stylized_mushrooms.glb',-8.4,-5.2,2.6,0],['stylized_nature_diorama.glb',1.2,-12.8,11.5,0,true]]},
@@ -11,7 +11,7 @@ const LOCATIONS = [
  {id:'cafe',name:'Country café',category:'Town',sub:'Lunch, milestones and a cup of tea',action:'Share a family meal',type:'action',value:'together',hot:[0,5.9],interior:true,models:[['stage__cafeteria__vintage_80.glb',0,-1.8,11.5,0],['sandwich_assembly.glb',5,2.2,2.2,0]]},
  {id:'creek',name:'The creek',category:'Outdoors',sub:'Follow the water beneath the old footbridge',action:'Explore the creek',type:'visit',value:'creek',hot:[-2.5,4.8],models:[['arched_bridge.glb',0,-.9,5.8,Math.PI/2],['rock_cluster.glb',-5,0.3,3.2,0],['tree_pine.glb',5,-5,3.8,0],['hand_painted_forest.glb',0,-13.2,15.5,0,true],['stylized_mushrooms.glb',7.4,2.2,2.1,.6]]},
  {id:'lookout',name:'Gumtree lookout',category:'Outdoors',sub:'The bush track above Wattle Creek',action:'Take in the view',type:'visit',value:'lookout',hot:[0,1.0],models:[['rock_cluster.glb',-5,-4.7,4.0,0],['free_quick_terrain_test.glb',0,-19,19,0],['lantern_post.glb',4,1.6,.75,0],['low_poly_environment.glb',-7.6,-7.4,8.4,.2],['sagano_bamboo_forest.glb',7.8,-12.4,13.5,.15,true],['stylized_enchanted_forest_diorama.glb',-8.2,-12.6,11.2,-.25,true]]},
- {id:'bay',name:'Hoofprint Bay',category:'Outdoors',sub:'Salt air, fishermen and the evening tide',action:'Explore the creek',type:'visit',value:'creek',hot:[1.4,4.2],coast:true,models:[['seaside_fishermen_diorama.glb',.4,-4.6,13.8,Math.PI],['rock_cluster.glb',-7.2,1.4,3.0,0],['lantern_post.glb',6.4,-5.4,.7,0],['low_poly_environment.glb',8.4,-9.2,6.2,Math.PI,true]]}
+ {id:'bay',name:'Wattle Cove',category:'Outdoors',sub:'Salt air, fishermen and the evening tide',action:'Walk the cove shore',type:'visit',value:'creek',hot:[1.4,4.2],coast:true,models:[['seaside_fishermen_diorama.glb',.4,-4.6,13.8,Math.PI],['rock_cluster.glb',-7.2,1.4,3.0,0],['lantern_post.glb',6.4,-5.4,.7,0],['low_poly_environment.glb',8.4,-9.2,6.2,Math.PI,true]]}
 ];
 const SEASON_NAMES=['Spring','Summer','Autumn','Winter'];
 const COLORS=[{grass:0x799769,sky:0xc8d9bc,fog:0xc8d9bc,light:0xffe1b0,leaf:0x82976e},{grass:0x949765,sky:0xefcf9f,fog:0xefcf9f,light:0xffdca0,leaf:0x929c57},{grass:0x8e8555,sky:0xe8bda0,fog:0xe8bda0,light:0xffca97,leaf:0xa48e59},{grass:0x657d70,sky:0xb2c6cb,fog:0xb2c6cb,light:0xe0e9f0,leaf:0x6d8b77}];
@@ -110,6 +110,7 @@ export async function open3D({getState,onAction,onClose}){
      const model=gltf.scene.clone(true);
      if(!fitModel(model,x,z,width,rotation||0)){dispose(model);failed++;return false;}
      enableShadows(model);
+     relightBushlandModel(model,{coast:!!location.coast});
      group.add(model);loaded++;
      if(name!=='little_house_game_ready.glb'){const mixer=playClips(gltf,model);if(mixer)mixers.push(mixer);}
      // Decorative bushland and coastal dioramas stay off the walkable collision set.

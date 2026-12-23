@@ -3,62 +3,211 @@ import {V,C,dispose,createRider} from './horse-rig.js';
 import {loadHorse,HORSE_ASSET} from './arabian-rig.js';
 import {landscape,dressRidge,RIDE_SCENERY,RIDE_LAZY_SCENERY} from './ride-landscape.js';
 import {newRide,stepRide,careHorse,GAITS,CHECKPOINTS,TRAIL,groundHeight} from './ride-physics.js';
-import {createMotion,advanceMotion} from "./ride-motion.js";
+import {createMotion,advanceMotion} from './ride-motion.js';
+import {createHoofAudio} from './horse-audio.js';
+import {bondFromTrust,gaitUnlocked,jumpUnlocked,unlockedTack,equipTack,startCourse,finishCourse,applySpur,calmHorse,syncBond} from './horse-systems.js';
+
 export const RIDE_ASSETS=[HORSE_ASSET,...RIDE_SCENERY.map(d=>d[0]),...RIDE_LAZY_SCENERY.map(d=>d[0])];
-export async function openRiding({getState,onComplete,onClose}){
- const screen=document.createElement('section');screen.className='riding-screen';screen.setAttribute('aria-label','Gumtree Ridge horse riding');screen.innerHTML='<div class="ride-view"></div><header class="ride-top"><div><small>WATTLE CREEK RIDING TRAILS</small><h2>Gumtree Ridge</h2></div><div class="ride-top-actions"><button data-command="sound" aria-pressed="false">Hoof sounds</button><button data-command="motion" aria-pressed="false">Steady camera</button><button data-command="camera">Camera / C</button><button data-command="close">Return home</button></div></header><aside class="ride-info"><div class="ride-horse-name"><small>YOUR HORSE</small><strong>Arabian</strong></div><div class="ride-speed"><strong id="ride-speed">0</strong> <span>km/h</span></div><div id="ride-gait">On foot</div><div class="ride-stamina"><span>Stamina</span><progress id="ride-stamina" max="100" value="100"></progress><span>Trust</span><progress id="ride-trust" max="100" value="55"></progress><span>Comfort</span><progress id="ride-comfort" max="100" value="85"></progress></div><p id="ride-next">Approach the horse and press E to mount.</p><canvas width="180" height="145" class="ride-map"></canvas><small id="ride-cp">0 / 10 trail markers</small></aside><div class="ride-status" role="status">Preparing your horse...</div><footer class="ride-controls"><div class="ride-gaits">'+GAITS.map((g,i)=>'<button data-gait="'+i+'"><small>'+ (i+1)+'</small> '+g.name+'</button>').join('')+'</div><div class="ride-action"><button data-command="mount">Mount / E</button><button data-command="groom">Groom / G</button><button data-command="feed">Feed / F</button><button data-command="tack">Tack / T</button><button data-command="post" aria-pressed="true">Rising trot / R</button><button data-command="jump">Jump / Space</button></div><div class="ride-touch"><button data-hold="left">Left</button><button data-hold="forward">Ride</button><button data-hold="brake">Brake</button><button data-hold="right">Right</button></div><p>W / S accelerate &amp; brake · A / D steer · 1–4 gaits · E mount · G/F/T care · Space jump · C camera</p></footer>';
- document.body.append(screen);const oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
- const view=screen.querySelector('.ride-view'),status=screen.querySelector('.ride-status');let renderer,closed=false,frame=0,observer,scene,slowFrames=0,quickFrames=0,qualityScale=1;
- const held=new Set(),ride=newRide(),motion=createMotion();let posting=true,steady=matchMedia("(prefers-reduced-motion: reduce)").matches;let horse,rider,mode='foot',mountTime=0,phase=0,walkPhase=0,camMode=0,jump=false,completed=false,noticeTime=0,last=performance.now(),gait=0;const foot=V(-1.5,0,14),mountFrom=V();let footHeading=0;
- let audio=null,soundOn=false,lastBeat=-1; function beat(){if(!soundOn||!audio)return;const t=audio.currentTime,n=audio.createBuffer(1,Math.floor(audio.sampleRate*.13),audio.sampleRate),a=n.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.exp(-i/(a.length*.17));const b=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();b.buffer=n;filter.type="lowpass";filter.frequency.value=500+Math.random()*400;gain.gain.value=.13;b.connect(filter);filter.connect(gain);gain.connect(audio.destination);b.start(t);const osc=audio.createOscillator(),g=audio.createGain();osc.frequency.setValueAtTime(90,t);osc.frequency.exponentialRampToValueAtTime(42,t+.08);g.gain.setValueAtTime(.065,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);osc.connect(g);g.connect(audio.destination);osc.start(t);osc.stop(t+.1);} const camera=new T.PerspectiveCamera(58,1,.1,220);
- screen.querySelector('[data-command=motion]').setAttribute('aria-pressed',String(steady));if(steady)screen.querySelector('[data-command=motion]').textContent='Steady camera on';const show=(s,seconds=3)=>{status.textContent=s;noticeTime=seconds;};
- function close(){if(closed)return;closed=true;cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);if(scene)dispose(scene);renderer?.dispose();audio?.close().catch(()=>{});screen.remove();document.body.style.overflow=oldOverflow;onClose?.();}
- function command(c){if(c==='close'){close();return;}if(c==='sound'){soundOn=!soundOn;try{if(soundOn){audio??=new AudioContext();audio.resume();}}catch{soundOn=false;}const b=screen.querySelector('[data-command=sound]');b.setAttribute('aria-pressed',String(soundOn));b.textContent=soundOn?'Hoof sounds on':'Hoof sounds';return;}if(!horse)return;if(c==='camera'){camMode=(camMode+1)%4;return;}if(c==='motion'){steady=!steady;const b=screen.querySelector('[data-command=motion]');b.setAttribute('aria-pressed',String(steady));b.textContent=steady?'Steady camera on':'Steady camera';return;}if(c==='post'){posting=!posting;const b=screen.querySelector('[data-command=post]');b.setAttribute('aria-pressed',String(posting));b.textContent=posting?'Rising trot / R':'Seated trot / R';return;}if(c==='jump'){if(mode==='mounted')jump=true;return;}if(['groom','feed','tack'].includes(c)){if(mode==='foot'&&Math.hypot(foot.x-ride.x,foot.z-ride.z)<3){show(careHorse(ride,c).text);}else show('Dismount and stand beside your horse first.');return;}if(c==='mount'){if(mode==='foot'){if(!ride.saddled){show('Secure the tack before mounting.');return;}if(Math.hypot(foot.x-ride.x,foot.z-ride.z)>2.7){show('Walk closer to your horse.');return;}mode='mounting';mountTime=0;mountFrom.copy(rider.r.position);show('Settling into the saddle…',1.2);}else if(mode==='mounted'){if(ride.speed>.6||ride.air){show('Come to a full stop before dismounting.');return;}mode='dismounting';mountTime=0;mountFrom.copy(rider.r.position);}}}
- function setGait(i){gait=i;ride.gait=i;screen.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.gait)===i));}
- const keyMap={w:'forward',arrowup:'forward',s:'brake',arrowdown:'brake',a:'left',arrowleft:'left',d:'right',arrowright:'right'};
- function down(e){const k=e.key.toLowerCase();if(closed||e.ctrlKey||e.metaKey)return;if(keyMap[k]||[' ','e','g','f','t','r','c','escape','1','2','3','4'].includes(k))e.preventDefault();if(keyMap[k])held.add(keyMap[k]);if(e.repeat)return;if(k==='e')command('mount');if(k==='g')command('groom');if(k==='f')command('feed');if(k==='t')command('tack');if(k==='r')command('post');if(k==='c')command('camera');if(k===' ')command('jump');if(k==='escape')command('close');if(/[1-4]/.test(k)&&k.length===1)setGait(+k-1);}
- function up(e){held.delete(keyMap[e.key.toLowerCase()]);}function blur(){held.clear();}
- screen.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.command)command(b.dataset.command);if(b.dataset.gait!=null)setGait(+b.dataset.gait);});
- for(const b of screen.querySelectorAll('[data-hold]')){b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.hold);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>held.delete(b.dataset.hold));}
- try{renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;view.append(renderer.domElement);
- scene=new T.Scene();scene.background=new T.Color(0xc7d3cc);scene.fog=new T.FogExp2(0xc7d3cc,.008);const sky=new T.Mesh(new T.SphereGeometry(175,24,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color(0x809dad)},horizon:{value:new T.Color(0xe2d9be)}},vertexShader:'varying vec3 vDirection; void main(){vDirection=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vDirection;uniform vec3 top;uniform vec3 horizon;void main(){float h=normalize(vDirection).y;gl_FragColor=vec4(mix(horizon,top,smoothstep(-0.06,0.5,h)),1.0); #include <colorspace_fragment> }'.replace(' #include','\n#include').replace('fragment> }','fragment>\n}')}));sky.renderOrder=-100;scene.add(sky);scene.add(new T.HemisphereLight(0xe5e9d9,0x636b48,1.75));const sun=new T.DirectionalLight(0xffdb9e,2.7);sun.position.set(-31,39,-34);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:125});sun.shadow.bias=-.0004;scene.add(sun,sun.target);
- const {gates}=landscape(scene);rider=createRider(scene);horse=await loadHorse(scene);if(closed){dispose(scene);return;}const ridgeMixers=await dressRidge(scene,{lazyRock:true});if(closed){dispose(scene);return;}show('Ready to ride. Walk to the Arabian and press E.',4);setGait(0);
- const resize=()=>{const w=view.clientWidth,h=view.clientHeight;if(!h||!w)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);};observer=new ResizeObserver(resize);observer.observe(view);resize();
- window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
- const map=screen.querySelector('.ride-map').getContext('2d'),speedText=screen.querySelector('#ride-speed'),gaitText=screen.querySelector('#ride-gait'),nextText=screen.querySelector('#ride-next'),cpText=screen.querySelector('#ride-cp'),progress=screen.querySelector('#ride-stamina'),trust=screen.querySelector('#ride-trust'),comfort=screen.querySelector('#ride-comfort');const target=V(),look=V(),smoothLook=V(0,2,14);
- function minimap(){map.clearRect(0,0,180,145);const X=x=>21+(x+35)*1.42,Z=z=>126-(z+18)*1.38;map.strokeStyle='#c8b78b';map.lineWidth=2.5;map.beginPath();TRAIL.forEach(([x,z],i)=>i?map.lineTo(X(x),Z(z)):map.moveTo(X(x),Z(z)));map.stroke();CHECKPOINTS.forEach((p,i)=>{map.fillStyle=i<ride.checkpoint?'#90b780':i===ride.checkpoint?'#f9d583':'#777c65';map.beginPath();map.arc(X(p.x),Z(p.z),i===ride.checkpoint?4:2.5,0,Math.PI*2);map.fill();});map.fillStyle='#fff';map.beginPath();map.arc(X(ride.x),Z(ride.z),4,0,Math.PI*2);map.fill();}
- function loop(now){if(closed)return;const dt=C((now-last)/1000,0,.20);last=now;for(const mixer of ridgeMixers)mixer.update(dt);if(dt>.075){slowFrames++;quickFrames=0;}else if(dt<.025){quickFrames++;slowFrames=0;}if(slowFrames>12&&qualityScale>.65){qualityScale=Math.max(.65,qualityScale-.12);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35)*qualityScale);slowFrames=0;}else if(quickFrames>180&&qualityScale<1){qualityScale=Math.min(1,qualityScale+.10);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35)*qualityScale);quickFrames=0;}let steer=(held.has('left')?1:0)-(held.has('right')?1:0),moving=held.has('forward'),brake=held.has('brake');if(mode==='mounted'){stepRide(ride,{forward:moving,brake,steer,jump},dt);jump=false;if(ride.stumble>.65)show(ride.help||'Steady the horse before jumping.');}
- else{ride.careCooldown=Math.max(0,ride.careCooldown-dt);ride.feedCooldown=Math.max(0,ride.feedCooldown-dt);ride.stamina=Math.min(100,ride.stamina+2*dt);}
- if(ride.speed<4.7&&Math.abs(steer)>.4)motion.lead=steer>0?'right':'left';const pose=advanceMotion(motion,ride,dt);phase=pose.phase;const motionGait=pose.gait;
- if(mode==='mounted'&&!ride.air&&ride.speed>.3){for(const _ of pose.contacts)beat();}
- horse.root.position.set(ride.x,groundHeight(ride.x,ride.z)+ride.vertical,ride.z);horse.root.rotation.y=ride.heading;horse.update(motionGait,phase,ride.speed,ride.air,steer,mode==='mounted',{motion:pose,saddled:ride.saddled});horse.root.updateMatrixWorld(true);
- const saddle=horse.saddlePoint?.()??horse.root.localToWorld(V(0,horse.saddleY,-.13)),off=horse.root.localToWorld(V(-1.12,0,-.12));off.y=groundHeight(off.x,off.z)+.91;
- if(mode==='foot'){footHeading+=steer*2*dt;const v=moving?2.3:brake?-1.25:0;foot.x+=Math.sin(footHeading)*v*dt;foot.z+=Math.cos(footHeading)*v*dt;foot.x=C(foot.x,-76,80);foot.z=C(foot.z,-45,86);foot.y=groundHeight(foot.x,foot.z)+.91;rider.r.position.copy(foot);rider.r.rotation.y=footHeading;walkPhase+=Math.abs(v)*dt;rider.pose(0,walkPhase,Math.abs(v),0);}
- else if(mode==='mounting'||mode==='dismounting'){
-  mountTime+=dt;const t=C(mountTime/1.55,0,1),up=mode==='mounting',stage=up?t:1-t,u=T.MathUtils.smoothstep(stage,.14,.95),side=horse.root.localToWorld(V(-.78,.90,-.10));
-  side.y=groundHeight(side.x,side.z)+.90;
-  if(up&&t<.22){rider.r.position.copy(mountFrom).lerp(side,T.MathUtils.smoothstep(t,0,.22));}
-  else{rider.r.position.copy(side).lerp(saddle,u);rider.r.position.y+=Math.sin(Math.PI*u)*.17;}
-  rider.r.rotation.y=ride.heading;rider.pose(u,phase,0,0,-.25*Math.sin(Math.PI*u),{mountProgress:u,stirrups:horse.stirrupPoints?.()});
-  if(t>=1){mode=up?'mounted':'foot';if(!up){foot.copy(side);footHeading=ride.heading;}show(up?'You are in the saddle. Follow the gold marker.':'Back on the ground.');}
+
+export async function openRiding({getState,onComplete,onMilestone,onClose}){
+ const screen=document.createElement('section');
+ screen.className='riding-screen';
+ screen.setAttribute('aria-label','Gumtree Ridge horse riding');
+ screen.innerHTML=`<div class="ride-view"></div>
+ <header class="ride-top"><div><small>WATTLE CREEK RIDING TRAILS</small><h2>Gumtree Ridge</h2></div>
+ <div class="ride-top-actions"><button data-command="sound" aria-pressed="false">Hoof sounds</button><button data-command="motion" aria-pressed="false">Steady camera</button><button data-command="camera">Camera / C</button><button data-command="close">Return home</button></div></header>
+ <aside class="ride-info">
+  <div class="ride-horse-name"><small>YOUR HORSE</small><strong>Arabian</strong></div>
+  <div class="ride-speed"><strong id="ride-speed">0</strong> <span>km/h</span></div>
+  <div id="ride-gait">On foot</div>
+  <div class="ride-stamina">
+   <span>Stamina</span><progress id="ride-stamina" max="100" value="100"></progress>
+   <span>Trust</span><progress id="ride-trust" max="100" value="55"></progress>
+   <span>Bond <b id="ride-bond">2 · Settled</b></span><progress id="ride-bond-meter" max="4" value="2"></progress>
+   <span>Comfort</span><progress id="ride-comfort" max="100" value="85"></progress>
+  </div>
+  <p id="ride-next">Approach the horse and press E to mount.</p>
+  <p id="ride-unlocks">Bond unlocks: Walk, Trot, Canter, Jump</p>
+  <canvas width="180" height="145" class="ride-map"></canvas>
+  <small id="ride-cp">0 / 10 trail markers</small>
+  <small id="ride-course">Course ready · no ribbon yet</small>
+ </aside>
+ <aside class="ride-kit">
+  <strong>Saddlebags & tack</strong>
+  <p id="ride-bag">Treats 3 · Brush · Hoof pick</p>
+  <div class="ride-tack" id="ride-tack"></div>
+  <button data-command="course">Replay trail course</button>
+ </aside>
+ <div class="ride-status" role="status">Preparing your horse...</div>
+ <footer class="ride-controls">
+  <div class="ride-gaits">${GAITS.map((g,i)=>'<button data-gait="'+i+'"><small>'+(i+1)+'</small> '+g.name+'</button>').join('')}</div>
+  <div class="ride-action">
+   <button data-command="mount">Mount / E</button>
+   <button data-command="groom">Brush / G</button>
+   <button data-command="hoof">Hoof pick / P</button>
+   <button data-command="feed">Treat / F</button>
+   <button data-command="paddock">Paddock / Y</button>
+   <button data-command="tack">Tack / T</button>
+   <button data-command="calm">Calm / Q</button>
+   <button data-command="whistle">Whistle / H</button>
+   <button data-command="hitch">Hitch</button>
+   <button data-command="spur">Spur / Shift</button>
+   <button data-command="post" aria-pressed="true">Rising trot / R</button>
+   <button data-command="jump">Jump / Space</button>
+  </div>
+  <div class="ride-touch"><button data-hold="left">Left</button><button data-hold="forward">Ride</button><button data-hold="brake">Brake</button><button data-hold="right">Right</button></div>
+  <p>W / S accelerate &amp; brake · A / D steer · 1–4 gaits · Shift spur · E mount · G/P/F/Y care · Q calm · H whistle · Space jump · C camera</p>
+ </footer>`;
+ document.body.append(screen);
+ const oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
+ const view=screen.querySelector('.ride-view'),status=screen.querySelector('.ride-status');
+ let renderer,closed=false,frame=0,observer,scene,slowFrames=0,quickFrames=0,qualityScale=1;
+ const held=new Set(),ride=newRide(),motion=createMotion();
+ let posting=true,steady=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let horse,rider,mode='foot',mountTime=0,phase=0,walkPhase=0,camMode=0,jump=false,completed=false,noticeTime=0,last=performance.now(),gait=0;
+ const foot=V(-1.5,0,14),mountFrom=V();
+ let footHeading=0,hitchPosts=[],paddock={x:-16,z:10},spookClock=8,prints=[],dust=[],courseArmed=false;
+ const hoofAudio=createHoofAudio();
+ const camera=new T.PerspectiveCamera(58,1,.1,220);
+ screen.querySelector('[data-command=motion]').setAttribute('aria-pressed',String(steady));
+ if(steady)screen.querySelector('[data-command=motion]').textContent='Steady camera on';
+ const show=(s,seconds=3)=>{status.textContent=s;noticeTime=seconds;};
+ function close(){if(closed)return;closed=true;cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);if(scene)dispose(scene);renderer?.dispose();hoofAudio.close();screen.remove();document.body.style.overflow=oldOverflow;onClose?.();}
+ function nearHorse(){return Math.hypot(foot.x-ride.x,foot.z-ride.z)<3;}
+ function nearHitch(){return hitchPosts.some(p=>Math.hypot((mode==='foot'?foot.x:ride.x)-p.x,(mode==='foot'?foot.z:ride.z)-p.z)<2.6);}
+ function nearPaddock(){return Math.hypot((mode==='foot'?foot.x:ride.x)-paddock.x,(mode==='foot'?foot.z:ride.z)-paddock.z)<5.2;}
+ function refreshTack(){
+  const host=screen.querySelector('#ride-tack');
+  const items=unlockedTack(ride.trust,ride.ribbonsEarned||0);
+  host.innerHTML=items.map(item=>`<button data-tack="${item.id}" class="${ride.equipped?.[item.kind==='gear'?'gear':item.kind]===item.id?'selected':''}">${item.name}</button>`).join('');
+  const bag=ride.saddlebag||{treats:0,brush:0,hoofPick:0,field:[]};
+  screen.querySelector('#ride-bag').textContent=`Treats ${bag.treats} · Brush ${bag.brush?'packed':'missing'} · Hoof pick ${bag.hoofPick?'packed':'missing'} · ${(bag.field||[]).join(', ')||'no field finds'}`;
  }
- else {const post=posting&&motionGait===1&&!ride.air?Math.max(0,Math.sin(phase*Math.PI*2))*.13*pose.active:0;rider.r.position.copy(saddle);rider.r.position.y+=post;rider.r.rotation.y=ride.heading;const lean=ride.air?-.28:motionGait>=2?-.12*pose.active:0;rider.pose(1,phase,ride.speed,motionGait,lean,{stirrups:horse.stirrupPoints?.(),posted:post,roll:pose.roll,steer});}
- horse.updateReins?.(mode==='mounted'?rider.hands():null,mode==='mounted',steer);
- if(ride.complete&&!completed){completed=true;const r=onComplete?.();show(r?.ok?'Trail completed! A new family memory is saved.':'Trail completed! '+(r?.text||'Enjoy another ride.'),12);}
- gates.forEach((g,i)=>{g.ring.visible=i===ride.checkpoint;g.ring.rotation.y=now*.001;g.material.color.set(i<ride.checkpoint?0x89ae78:i===ride.checkpoint?0xffd578:0xdacb92);});
- const heading=mode==='foot'?footHeading:ride.heading,focus=mode==='foot'?rider.r.position:horse.root.position;const first=camMode===3&&mode==='mounted',dist=camMode===0?5.9:camMode===1?8.7:camMode===2?3.3:2.9,hte=camMode===1?4.6:camMode===2?2.6:3.15,lookAhead=2.3+ride.speed*.19,offset=camMode===1?3.0:camMode===2?2.1:1.30;
- rider.r.visible=!first;
- if(first){target.copy(saddle).add(V(Math.sin(heading)*.16,.77,Math.cos(heading)*.16));look.set(target.x+Math.sin(heading)*12,target.y-.45,target.z+Math.cos(heading)*12);}
- else {target.set(focus.x-Math.sin(heading)*dist+Math.cos(heading)*offset,focus.y+hte,focus.z-Math.cos(heading)*dist-Math.sin(heading)*offset);target.y=Math.max(target.y,groundHeight(target.x,target.z)+1.15);look.set(focus.x+Math.sin(heading)*lookAhead,focus.y+1.3,focus.z+Math.cos(heading)*lookAhead);}
- const cameraRate=steady?3.5:first?12:5.5;camera.position.lerp(target,1-Math.exp(-dt*cameraRate));smoothLook.lerp(look,1-Math.exp(-dt*(steady?4:8)));camera.lookAt(smoothLook);
-sun.target.position.set(focus.x,0,focus.z);sun.position.set(focus.x-31,39,focus.z-34);sun.target.updateMatrixWorld();
- speedText.textContent=Math.round(3.6*ride.speed);gaitText.textContent=mode==='mounted'?(ride.speed<.1?'Halted':GAITS[motionGait].name+(motionGait===1?(posting?' - rising':' - seated'):motionGait>=2?' - '+pose.lead+' lead':'')):mode==='foot'?'On foot':'Mounting';progress.value=ride.stamina;trust.value=ride.trust;comfort.value=ride.comfort;cpText.textContent=ride.checkpoint+' / '+CHECKPOINTS.length+' trail markers';nextText.textContent=ride.complete?'Circuit complete — free ride':mode==='foot'?'Approach the horse and press E':('Next: '+CHECKPOINTS[ride.checkpoint].name);if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)status.textContent='';}minimap();renderer.render(scene,camera);frame=requestAnimationFrame(loop);}
- camera.position.set(-4,4,8);frame=requestAnimationFrame(loop);
+ function command(c){
+  if(c==='close'){close();return;}
+  if(c==='sound'){void hoofAudio.setEnabled(!hoofAudio.enabled).then(ok=>{const b=screen.querySelector('[data-command=sound]');b.setAttribute('aria-pressed',String(ok));b.textContent=ok?'Hoof sounds on':'Hoof sounds';if(!ok)show('Hoof sounds stay muted until this browser allows audio.');});return;}
+  if(!horse)return;
+  if(c==='camera'){camMode=(camMode+1)%4;return;}
+  if(c==='motion'){steady=!steady;const b=screen.querySelector('[data-command=motion]');b.setAttribute('aria-pressed',String(steady));b.textContent=steady?'Steady camera on':'Steady camera';return;}
+  if(c==='post'){posting=!posting;const b=screen.querySelector('[data-command=post]');b.setAttribute('aria-pressed',String(posting));b.textContent=posting?'Rising trot / R':'Seated trot / R';return;}
+  if(c==='jump'){if(mode==='mounted'){if(!jumpUnlocked(ride.trust)){show('Bond level 2 unlocks jumping. Brush and ride gently first.');return;}jump=true;}return;}
+  if(c==='spur'){if(mode==='mounted')show(applySpur(ride,GAITS[ride.gait].frequency).text);return;}
+  if(c==='calm'){show(calmHorse(ride).text);return;}
+  if(c==='whistle'){if(mode!=='foot'){show('Dismount before whistling your horse over.');return;}ride.whistle=6;ride.hitched=false;show('You whistle. The Arabian trots over.');return;}
+  if(c==='hitch'){if(!nearHitch()){show('Lead the horse to a hitching post.');return;}ride.hitched=!ride.hitched;ride.speed=0;show(ride.hitched?'Hitched at the post.':'Unhitched and ready.');return;}
+  if(c==='course'){completed=false;courseArmed=false;Object.assign(ride,{checkpoint:0,complete:false,travel:ride.travel});show(startCourse(ride).text);return;}
+  if(['groom','feed','tack','hoof','paddock','brush','treat'].includes(c)){
+   if(c==='paddock'&&!nearPaddock()&&!nearHorse()){show('Walk to the paddock or stand beside your horse.');return;}
+   if(mode==='foot'&&(nearHorse()||c==='paddock'&&nearPaddock())){show(careHorse(ride,c==='brush'?'groom':c).text);refreshTack();}
+   else show('Dismount and stand beside your horse first.');
+   return;
+  }
+  if(c==='mount'){
+   if(ride.hitched){show('Unhitch before mounting.');return;}
+   if(mode==='foot'){if(!ride.saddled){show('Secure the tack before mounting.');return;}if(Math.hypot(foot.x-ride.x,foot.z-ride.z)>2.7){show('Walk closer to your horse.');return;}mode='mounting';mountTime=0;mountFrom.copy(rider.r.position);show('Settling into the saddle…',1.2);}
+   else if(mode==='mounted'){if(ride.speed>.6||ride.air){show('Come to a full stop before dismounting.');return;}mode='dismounting';mountTime=0;mountFrom.copy(rider.r.position);}
+  }
+ }
+ function setGait(i){
+  if(!gaitUnlocked(ride.trust,i)){show(GAITS[i].name+' unlocks at a higher bond. Care for your horse to build trust.');return;}
+  gait=i;ride.gait=i;screen.querySelectorAll('[data-gait]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.gait)===i));
+ }
+ const keyMap={w:'forward',arrowup:'forward',s:'brake',arrowdown:'brake',a:'left',arrowleft:'left',d:'right',arrowright:'right'};
+ function down(e){const k=e.key.toLowerCase();if(closed||e.ctrlKey||e.metaKey)return;if(keyMap[k]||[' ','e','g','f','t','r','c','q','h','p','y','shift','escape','1','2','3','4'].includes(k))e.preventDefault();if(keyMap[k])held.add(keyMap[k]);if(e.repeat)return;if(k==='e')command('mount');if(k==='g')command('groom');if(k==='f')command('feed');if(k==='t')command('tack');if(k==='r')command('post');if(k==='c')command('camera');if(k===' ')command('jump');if(k==='q')command('calm');if(k==='h')command(nearHitch()?'hitch':'whistle');if(k==='p')command('hoof');if(k==='y')command('paddock');if(k==='shift')command('spur');if(k==='escape')command('close');if(/[1-4]/.test(k)&&k.length===1)setGait(+k-1);}
+ function up(e){held.delete(keyMap[e.key.toLowerCase()]);}
+ function blur(){held.clear();}
+ screen.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.command)command(b.dataset.command);if(b.dataset.gait!=null)setGait(+b.dataset.gait);if(b.dataset.tack){show(equipTack(ride,b.dataset.tack).text);refreshTack();}});
+ for(const b of screen.querySelectorAll('[data-hold]')){b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.hold);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>held.delete(b.dataset.hold));}
+ try{
+  renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.16;renderer.outputColorSpace=T.SRGBColorSpace;
+  view.append(renderer.domElement);
+  scene=new T.Scene();scene.background=new T.Color(0xc7d3cc);scene.fog=new T.FogExp2(0xc7d3cc,.0072);
+  const sky=new T.Mesh(new T.SphereGeometry(175,24,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color(0x809dad)},horizon:{value:new T.Color(0xe2d9be)}},vertexShader:'varying vec3 vDirection; void main(){vDirection=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vDirection;uniform vec3 top;uniform vec3 horizon;void main(){float h=normalize(vDirection).y;gl_FragColor=vec4(mix(horizon,top,smoothstep(-0.06,0.5,h)),1.0); #include <colorspace_fragment> }'.replace(' #include','\n#include').replace('fragment> }','fragment>\n}')}));
+  sky.renderOrder=-100;scene.add(sky);
+  scene.add(new T.HemisphereLight(0xf3e6c8,0x6f7650,2.15));
+  const sun=new T.DirectionalLight(0xffe0ae,2.85);sun.position.set(-31,39,-34);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:125});sun.shadow.bias=-.0004;scene.add(sun,sun.target);
+  const fill=new T.DirectionalLight(0xd9c49a,1.25);fill.position.set(26,20,22);scene.add(fill);
+  const ridgeFill=new T.DirectionalLight(0xffd7a1,0.95);ridgeFill.position.set(8,18,70);scene.add(ridgeFill);
+  const {gates,hitch,paddock:paddockSpot}=landscape(scene);hitchPosts=hitch||[];paddock=paddockSpot||paddock;
+  rider=createRider(scene);horse=await loadHorse(scene);if(closed){dispose(scene);return;}
+  const ridgeMixers=await dressRidge(scene,{lazyRock:true});if(closed){dispose(scene);return;}
+  show('Ready to ride. Walk to the Arabian and press E.',4);setGait(0);refreshTack();
+  const printMat=new T.MeshBasicMaterial({color:0x5a4632,transparent:true,opacity:.38,depthWrite:false});
+  const printGeo=new T.CircleGeometry(.16,10);
+  for(let i=0;i<48;i++){const mark=new T.Mesh(printGeo,printMat.clone());mark.rotation.x=-Math.PI/2;mark.visible=false;scene.add(mark);prints.push(mark);}
+  let printAt=0,lastPrint=V();
+  const dustMat=new T.MeshBasicMaterial({color:0xcbb892,transparent:true,opacity:.35,depthWrite:false});
+  for(let i=0;i<10;i++){const puff=new T.Mesh(new T.SphereGeometry(.28,8,6),dustMat.clone());puff.visible=false;scene.add(puff);dust.push({mesh:puff,life:0});}
+  const resize=()=>{const w=view.clientWidth,h=view.clientHeight;if(!h||!w)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);};
+  observer=new ResizeObserver(resize);observer.observe(view);resize();
+  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
+  const map=screen.querySelector('.ride-map').getContext('2d'),speedText=screen.querySelector('#ride-speed'),gaitText=screen.querySelector('#ride-gait'),nextText=screen.querySelector('#ride-next'),cpText=screen.querySelector('#ride-cp'),progress=screen.querySelector('#ride-stamina'),trust=screen.querySelector('#ride-trust'),comfort=screen.querySelector('#ride-comfort'),bondMeter=screen.querySelector('#ride-bond-meter'),bondLabel=screen.querySelector('#ride-bond'),unlocks=screen.querySelector('#ride-unlocks'),courseText=screen.querySelector('#ride-course');
+  const target=V(),look=V(),smoothLook=V(0,2,14);
+  function minimap(){map.clearRect(0,0,180,145);const X=x=>21+(x+35)*1.42,Z=z=>126-(z+18)*1.38;map.strokeStyle='#c8b78b';map.lineWidth=2.5;map.beginPath();TRAIL.forEach(([x,z],i)=>i?map.lineTo(X(x),Z(z)):map.moveTo(X(x),Z(z)));map.stroke();CHECKPOINTS.forEach((p,i)=>{map.fillStyle=i<ride.checkpoint?'#90b780':i===ride.checkpoint?'#f9d583':'#777c65';map.beginPath();map.arc(X(p.x),Z(p.z),i===ride.checkpoint?4:2.5,0,Math.PI*2);map.fill();});map.fillStyle='#fff';map.beginPath();map.arc(X(ride.x),Z(ride.z),4,0,Math.PI*2);map.fill();}
+  function dropPrint(){if(Math.hypot(ride.x-lastPrint.x,ride.z-lastPrint.z)<.85)return;const mark=prints[printAt++%prints.length];mark.visible=true;mark.position.set(ride.x,groundHeight(ride.x,ride.z)+.03,ride.z);mark.material.opacity=.34;lastPrint.set(ride.x,0,ride.z);}
+  function puffDust(){const slot=dust.find(d=>d.life<=0)||dust[0];slot.life=.55;slot.mesh.visible=true;slot.mesh.position.set(ride.x,groundHeight(ride.x,ride.z)+.2,ride.z);slot.mesh.scale.setScalar(1);}
+  function loop(now){
+   if(closed)return;const dt=C((now-last)/1000,0,.20);last=now;for(const mixer of ridgeMixers)mixer.update(dt);
+   if(dt>.075){slowFrames++;quickFrames=0;}else if(dt<.025){quickFrames++;slowFrames=0;}
+   if(slowFrames>12&&qualityScale>.65){qualityScale=Math.max(.65,qualityScale-.12);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35)*qualityScale);slowFrames=0;}
+   else if(quickFrames>180&&qualityScale<1){qualityScale=Math.min(1,qualityScale+.10);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35)*qualityScale);quickFrames=0;}
+   let steer=(held.has('left')?1:0)-(held.has('right')?1:0),moving=held.has('forward'),brake=held.has('brake');
+   if(mode==='mounted'){
+    if(!courseArmed&&ride.speed>.4){courseArmed=true;ride.courseActive=true;ride.courseTime=0;}
+    stepRide(ride,{forward:moving,brake,steer,jump},dt);jump=false;
+    if(ride.stumble>.65)show(ride.help||'Steady the horse before jumping.');
+    if(ride.refusal)show('Horse refused the log. Press Q to calm or G to groom, then try again.',4);
+    if(ride.sliding>.4)puffDust();
+    if(ride.speed>.4)dropPrint();
+    spookClock-=dt;if(spookClock<=0){spookClock=11+Math.random()*9;if(ride.speed>3.2&&Math.random()<.55){ride.spook=Math.min(1,(ride.spook||0)+.7);show('A sudden rustle in the scrub. Press Q to calm your horse.',4);}}
+   }else{ride.careCooldown=Math.max(0,ride.careCooldown-dt);ride.feedCooldown=Math.max(0,ride.feedCooldown-dt);ride.stamina=Math.min(100,ride.stamina+2*dt);syncBond(ride);}
+   if(ride.whistle>0&&mode==='foot'){const dx=foot.x-ride.x,dz=foot.z-ride.z,d=Math.hypot(dx,dz);if(d>1.6){ride.x+=dx/d*3.1*dt;ride.z+=dz/d*3.1*dt;ride.heading=Math.atan2(dx,dz);ride.speed=3.1;}else{ride.speed=0;ride.whistle=0;}}
+   if(ride.speed<4.7&&Math.abs(steer)>.4)motion.lead=steer>0?'right':'left';
+   const pose=advanceMotion(motion,ride,dt);phase=pose.phase;const motionGait=pose.gait;
+   if(mode==='mounted'&&!ride.air&&ride.speed>.3){for(const _ of pose.contacts)void hoofAudio.beat(motionGait,ride.sliding>.2);}
+   horse.root.position.set(ride.x,groundHeight(ride.x,ride.z)+ride.vertical,ride.z);horse.root.rotation.y=ride.heading;horse.update(motionGait,phase,ride.speed,ride.air,steer,mode==='mounted',{motion:pose,saddled:ride.saddled});horse.root.updateMatrixWorld(true);
+   const saddle=horse.saddlePoint?.()??horse.root.localToWorld(V(0,horse.saddleY,-.13)),off=horse.root.localToWorld(V(-1.12,0,-.12));off.y=groundHeight(off.x,off.z)+.91;
+   if(mode==='foot'){footHeading+=steer*2*dt;const v=moving?2.3:brake?-1.25:0;foot.x+=Math.sin(footHeading)*v*dt;foot.z+=Math.cos(footHeading)*v*dt;foot.x=C(foot.x,-76,80);foot.z=C(foot.z,-45,86);foot.y=groundHeight(foot.x,foot.z)+.91;rider.r.position.copy(foot);rider.r.rotation.y=footHeading;walkPhase+=Math.abs(v)*dt;rider.pose(0,walkPhase,Math.abs(v),0);}
+   else if(mode==='mounting'||mode==='dismounting'){
+    mountTime+=dt;const t=C(mountTime/1.55,0,1),up=mode==='mounting',stage=up?t:1-t,u=T.MathUtils.smoothstep(stage,.14,.95),side=horse.root.localToWorld(V(-.78,.90,-.10));
+    side.y=groundHeight(side.x,side.z)+.90;
+    if(up&&t<.22){rider.r.position.copy(mountFrom).lerp(side,T.MathUtils.smoothstep(t,0,.22));}
+    else{rider.r.position.copy(side).lerp(saddle,u);rider.r.position.y+=Math.sin(Math.PI*u)*.17;}
+    rider.r.rotation.y=ride.heading;rider.pose(u,phase,0,0,-.25*Math.sin(Math.PI*u),{mountProgress:u,stirrups:horse.stirrupPoints?.()});
+    if(t>=1){mode=up?'mounted':'foot';if(!up){foot.copy(side);footHeading=ride.heading;}show(up?'You are in the saddle. Follow the gold marker.':'Back on the ground.');}
+   }
+   else {const post=posting&&motionGait===1&&!ride.air?Math.max(0,Math.sin(phase*Math.PI*2))*.13*pose.active:0;rider.r.position.copy(saddle);rider.r.position.y+=post;rider.r.rotation.y=ride.heading;const lean=ride.air?-.28:motionGait>=2?-.12*pose.active:0;rider.pose(1,phase,ride.speed,motionGait,lean,{stirrups:horse.stirrupPoints?.(),posted:post,roll:pose.roll,steer});}
+   horse.updateReins?.(mode==='mounted'?rider.hands():null,mode==='mounted',steer);
+   if(ride.complete&&!completed){
+    completed=true;ride.courseActive=false;
+    const result=finishCourse(ride);
+    const r=onComplete?.();
+    onMilestone?.({kind:'ribbon',ribbon:result.ribbon,title:result.ribbon&&result.ribbon!=='finish'?`${result.ribbon[0].toUpperCase()+result.ribbon.slice(1)} ribbon on Gumtree Ridge`:'A scenic ride along Gumtree Ridge',text:result.text+' The evening light sat on the paddocks, and the ride is kept in the family memory book.'});
+    if(!ride.scenicLogged){ride.scenicLogged=true;onMilestone?.({kind:'scenic',title:'A scenic ride along Gumtree Ridge',text:'Hoofprints on the dirt, salt-gold light through the gums, and a quiet ride worth keeping.'});}
+    show((r?.ok?'Trail completed! A new family memory is saved. ':'Trail completed! ')+(result.text||'Enjoy another ride.'),12);
+    refreshTack();
+   }
+   gates.forEach((g,i)=>{g.ring.visible=i===ride.checkpoint;g.ring.rotation.y=now*.001;g.material.color.set(i<ride.checkpoint?0x89ae78:i===ride.checkpoint?0xffd578:0xdacb92);});
+   for(const slot of dust){if(slot.life>0){slot.life-=dt;slot.mesh.scale.addScalar(dt*1.8);slot.mesh.material.opacity=Math.max(0,slot.life*.5);if(slot.life<=0)slot.mesh.visible=false;}}
+   const heading=mode==='foot'?footHeading:ride.heading,focus=mode==='foot'?rider.r.position:horse.root.position;const first=camMode===3&&mode==='mounted',dist=camMode===0?5.9:camMode===1?8.7:camMode===2?3.3:2.9,hte=camMode===1?4.6:camMode===2?2.6:3.15,lookAhead=2.3+ride.speed*.19,offset=camMode===1?3.0:camMode===2?2.1:1.30;
+   rider.r.visible=!first;
+   if(first){target.copy(saddle).add(V(Math.sin(heading)*.16,.77,Math.cos(heading)*.16));look.set(target.x+Math.sin(heading)*12,target.y-.45,target.z+Math.cos(heading)*12);}
+   else {target.set(focus.x-Math.sin(heading)*dist+Math.cos(heading)*offset,focus.y+hte,focus.z-Math.cos(heading)*dist-Math.sin(heading)*offset);target.y=Math.max(target.y,groundHeight(target.x,target.z)+1.15);look.set(focus.x+Math.sin(heading)*lookAhead,focus.y+1.3,focus.z+Math.cos(heading)*lookAhead);}
+   const cameraRate=steady?3.5:first?12:5.5;camera.position.lerp(target,1-Math.exp(-dt*cameraRate));smoothLook.lerp(look,1-Math.exp(-dt*(steady?4:8)));camera.lookAt(smoothLook);
+   sun.target.position.set(focus.x,0,focus.z);sun.position.set(focus.x-31,39,focus.z-34);sun.target.updateMatrixWorld();
+   fill.position.set(focus.x+26,20,focus.z+22);ridgeFill.position.set(focus.x+8,18,focus.z+56);
+   const bond=bondFromTrust(ride.trust);
+   speedText.textContent=Math.round(3.6*ride.speed);gaitText.textContent=mode==='mounted'?(ride.speed<.1?'Halted':GAITS[motionGait].name+(motionGait===1?(posting?' - rising':' - seated'):motionGait>=2?' - '+pose.lead+' lead':'')):mode==='foot'?'On foot':'Mounting';
+   progress.value=ride.stamina;trust.value=ride.trust;comfort.value=ride.comfort;bondMeter.value=bond.level;bondLabel.textContent=bond.level+' · '+bond.label;
+   unlocks.textContent='Bond unlocks: '+bond.gaits.map(i=>GAITS[i].name).join(', ')+(bond.jump?', Jump':'');
+   cpText.textContent=ride.checkpoint+' / '+CHECKPOINTS.length+' trail markers';
+   courseText.textContent=(ride.courseActive?'Course '+ride.courseTime.toFixed(1)+'s':'Course ready')+(ride.ribbon?' · '+ride.ribbon+' ribbon':' · no ribbon yet');
+   nextText.textContent=ride.refusal?'Calm or groom after the refusal':ride.complete?'Circuit complete — free ride':mode==='foot'?'Approach the horse and press E':('Next: '+CHECKPOINTS[Math.min(ride.checkpoint,CHECKPOINTS.length-1)].name);
+   if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)status.textContent='';}
+   minimap();renderer.render(scene,camera);frame=requestAnimationFrame(loop);
+  }
+  camera.position.set(-4,4,8);frame=requestAnimationFrame(loop);
  }catch(e){close();throw e;}
  return {close};
 }
-
-
-
-
-

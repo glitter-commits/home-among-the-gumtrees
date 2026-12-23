@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame,start,perform,moment,choose,nextSeason,growFamily,improveHome,validState,MAX_YEARS,save,load,updateFamily,visitTown,TOWN_DESTINATIONS,type DestinationId } from '../src/simulation.ts';
+import { newGame,start,perform,moment,choose,nextSeason,growFamily,improveHome,validState,MAX_YEARS,save,load,updateFamily,visitTown,TOWN_DESTINATIONS,rideHorse,recordRideMemory,type DestinationId } from '../src/simulation.ts';
 test('new stories start with a daughter and earlier stories retain their progress',()=>{
   const fresh=newGame();assert.equal(fresh.children[0].gender,'girl');assert.equal(fresh.children[0].name,'Lily');
   const earlier=newGame();start(earlier);perform(earlier,'garden');earlier.year=4;earlier.children[0].name='Charlie';delete earlier.children[0].gender;
@@ -73,5 +73,15 @@ test('unaffordable, exhausted, unknown and inactive town visits do not mutate st
   s.energy=9;before=structuredClone(s);assert.equal(visitTown(s,'lookout').ok,false);assert.deepEqual(s,before);
   assert.equal(visitTown(s,'invalid' as DestinationId).ok,false);assert.deepEqual(s,before);
   s.year=35;assert.equal(visitTown(s,'library').ok,false);
+});
+test('scenic rides and trail ribbons write Memory Book entries without breaking the outing rules',()=>{
+  const s=newGame();start(s);
+  assert.equal(recordRideMemory(s,'A scenic ride along Gumtree Ridge','Hoofprints on the dirt and a quiet ride worth keeping.').ok,true);
+  assert.equal(s.memories.at(-1)?.title,'A scenic ride along Gumtree Ridge');
+  assert.equal(rideHorse(s).ok,true);
+  assert.equal(recordRideMemory(s,'Gold ribbon on Gumtree Ridge','A clean circuit kept as a family keepsake.').ok,true);
+  assert.ok(validState(s));
+  const idle=newGame();
+  assert.equal(recordRideMemory(idle,'Practice','No story yet.').ok,false);
 });
 
