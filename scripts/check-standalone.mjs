@@ -1,0 +1,13 @@
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+const html=await readFile(resolve(import.meta.dirname,'../Home_Among_the_Gums.html'),'utf8');
+const marker='<script type="module">';
+const begin=html.indexOf(marker),end=html.indexOf('</script>',begin);
+if(begin<0||end<0)throw Error('Missing inline game');
+const script=html.slice(begin+marker.length,end);
+new Function(script);
+if(/^import /m.test(script)||/^export /m.test(script))throw Error('External module in standalone game');
+if(html.includes('src="./')||html.includes('href="./')||html.includes('@import'))throw Error('External file in standalone game');
+if(!html.includes('<style>:root')&&!html.includes('<style>\n:root'))throw Error('Standalone CSS must start with its root theme, not a partial font import');
+if(!html.includes('color-scheme:dark')||!html.includes('--paper:#181e20'))throw Error('Dark theme missing');
+console.log('Standalone HTML: syntax valid, game and artwork embedded, no external dependencies.');
