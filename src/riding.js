@@ -34,6 +34,7 @@ export async function openRiding({getState,saveFind,onComplete,onMilestone,onClo
   <small id="ride-course">Course ready · no ribbon yet</small>
  </aside>
  <aside class="ride-kit">
+  <button class="kit-toggle" aria-expanded="false">Saddlebags ▾</button>
   <strong>Saddlebags & tack</strong>
   <p id="ride-bag">Treats 3 · Brush · Hoof pick</p>
   <div class="ride-tack" id="ride-tack"></div>
@@ -69,6 +70,12 @@ export async function openRiding({getState,saveFind,onComplete,onMilestone,onClo
  const foot=V(-1.5,0,14),mountFrom=V();
  let footHeading=0,hitchPosts=[],paddock={x:-16,z:10},spookClock=8,prints=[],dust=[],courseArmed=false;
  const guide=fieldGuide(screen.querySelector('.ride-top-actions'),getState(),saveFind);
+ const kit=screen.querySelector('.kit-toggle');
+ kit.onclick=()=>{
+   const open=kit.getAttribute('aria-expanded')!=='true';
+   kit.setAttribute('aria-expanded',String(open));
+   kit.textContent=open?'Close bag ▴':'Saddlebags ▾';
+ };
  const energy=screen.querySelector('#energy-note');
  let cameraSpeed=0;
  const hoofAudio=createHoofAudio();

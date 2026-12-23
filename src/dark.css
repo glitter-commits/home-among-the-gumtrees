@@ -169,3 +169,32 @@ label{font-size:17px;color:#c5cfb6;gap:11px}input:not([type=file]){background:#1
  .ride-status{bottom:230px}
  .field-guide output:not(:empty){width:max-content;max-width:90vw;top:32%}
 }
+.ride-kit .kit-toggle{display:none}
+@media(max-width:750px),(pointer:coarse){
+ .ride-kit .kit-toggle{display:block;width:100%;margin:0;min-height:36px}
+ .ride-kit .kit-toggle[aria-expanded=false]~*{display:none}
+ .ride-kit .kit-toggle[aria-expanded=true]~p{display:block;font-size:11px}
+ .ride-kit{max-height:calc(100dvh - 342px);padding:5px}
+ .ride-kit strong{display:none}
+ .ride-info{max-height:calc(100dvh - 365px)}
+ .ride-info #ride-unlocks{margin:4px 0}
+ .ride-stamina{margin:5px 0}
+ .ride-stamina span{margin-top:4px}
+ .ride-horse-name small{display:none}
+ .ride-info #ride-bond{display:inline}
+ .ride-map{max-height:72px;object-fit:contain}
+}
+@media(max-width:960px){
+ .world3d-stats{display:flex;order:4;width:100%;gap:4px}
+ .world3d-stats span{padding:3px 7px;font-size:11px}
+ .world3d-top .field-guide section{top:124px}
+}
+@media(max-height:565px) and (orientation:landscape){
+ .ride-top{padding:3px}
+ .ride-info,.ride-kit{top:48px;max-height:calc(100dvh - 178px);width:128px}
+ .ride-controls{gap:3px;padding:4px}
+ .ride-action{flex-wrap:nowrap;max-width:100%;overflow-x:auto;justify-content:flex-start}
+ .ride-action button{white-space:nowrap;flex-shrink:0}
+ .ride-status{bottom:125px}
+ .field-guide section,.world3d-top .field-guide section{top:52px;max-height:75dvh}
+}
