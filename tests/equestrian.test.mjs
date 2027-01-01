@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from '../dist/vendor/three.module.js';
 import {GLTFLoader} from '../dist/vendor/loaders/GLTFLoader.js';
+import {sharedDracoLoader} from '../dist/vendor/loaders/gums-loaders.js';
 import {skinArabian} from '../dist/arabian-rig.js';
 import {createRider} from '../dist/horse-rig.js';
 import {newRide,stepRide,careHorse,groundHeight,GAITS} from '../dist/ride-physics.js';
 import {createMotion,advanceMotion,gaitAtSpeed} from '../dist/ride-motion.js';
 globalThis.self=globalThis;globalThis.createImageBitmap=async blob=>{assert.ok((await blob.arrayBuffer()).byteLength>8);return {width:1,height:1,close(){}};};
-const b=fs.readFileSync(new URL('../public/assets/arabian-horse.glb',import.meta.url)),gltf=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');let mesh;gltf.scene.traverse(o=>{if(o.isMesh)mesh=o;});
+const b=fs.readFileSync(new URL('../public/assets/arabian-horse.glb',import.meta.url)),loader=new GLTFLoader();loader.setDRACOLoader(sharedDracoLoader());const gltf=await loader.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');let mesh;gltf.scene.traverse(o=>{if(o.isMesh)mesh=o;});
 const scene=new T.Scene(),horse=skinArabian(mesh,scene),rider=createRider(scene);let sk;horse.root.traverse(o=>{if(o.isSkinnedMesh)sk=o;});
 for(let gait=0;gait<4;gait++){
  const r=newRide();r.x=-64;r.z=-38;r.gait=gait;r.speed=GAITS[gait].speed;const m=createMotion();m.gait=gait;m.previousGait=gait;

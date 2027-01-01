@@ -30,7 +30,7 @@ Version 0.5: Arabian browser LOD generated from the original user-supplied GLB i
 
 ## Public staged bushland, homestead and coastal GLBs
 
-These files were optimized as plain GLB 2.0 (`EXT_texture_webp` + `KHR_mesh_quantization`, no Draco/Meshopt) and load with the stock Three.js `GLTFLoader`. `rock_terrain.glb` is lazy-loaded as a distant rocky ridge after the riding scene is ready. The private `sonic_rangers_tree_pack.glb` fan rip is excluded from this public build.
+These files were optimized as plain GLB 2.0 (`EXT_texture_webp` + `KHR_mesh_quantization`) and then Draco-compressed with the rest of the public assets. `rock_terrain.glb` is lazy-loaded as a distant rocky ridge after the riding scene is ready. The private `sonic_rangers_tree_pack.glb` fan rip is excluded from this public build.
 
 | Asset | Role in this build |
 |---|---|
@@ -45,3 +45,9 @@ These files were optimized as plain GLB 2.0 (`EXT_texture_webp` + `KHR_mesh_quan
 | low_poly_environment.glb | Lookout, bay and ridge outdoor set |
 | free_quick_terrain_test.glb | Lookout and distant ridge terrain (optimized staged copy) |
 | rock_terrain.glb | Lazy-loaded distant rocky ridge on Gumtree Ridge |
+
+## Combined build compression
+All public GLBs, including the textured Arabian and the staged bushland/coastal models, were Draco-compressed with `scripts/optimize-assets.mjs`. The Arabian keeps its texture set, capped at 2048 px. The Draco decoder lives in `public/vendor/libs/draco/gltf` and is embedded in the portable HTML.
+
+## Rigged stallion considered and not used
+`rigged-stallion.glb` (Sketchfab “Horse” by henrysteve973, CC-BY-4.0, https://sketchfab.com/3d-models/horse-a6f860e43e364619bccb174a1ac7d0c9) was compared with the current Arabian. It is a real rig with gait clips, but the coat is a flatter painted pinto, the head and legs are simpler, and the mane and tail are hair cards. The supplied hair texture is a greyscale strand sheet with no alpha channel, so the cards either read as solid strips or disappear when cut out. The textured grey Arabian remains the ridden horse.

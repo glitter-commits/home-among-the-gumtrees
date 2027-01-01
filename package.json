@@ -1,20 +1,20 @@
 {
   "name": "home-among-the-gums",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node scripts/build.mjs && node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --experimental-strip-types --test tests/simulation.test.ts",
-    "test:riding": "node tests/ride.test.mjs && node tests/equestrian.test.mjs && node tests/horse-systems.test.mjs && node tests/bush.test.mjs",
+    "test:riding": "node tests/ride.test.mjs && node tests/equestrian.test.mjs && node tests/ride-feel.test.mjs && node tests/horse-systems.test.mjs && node tests/bush.test.mjs",
     "test:assets": "node tests/assets.test.mjs && node tests/staged-assets.test.mjs",
-    "build:portable": "node scripts/build-portable.mjs"
+    "build:portable": "node scripts/build-portable.mjs",
+    "test:portable": "node tests/portable.test.mjs && node tests/portable-browser.test.mjs",
+    "check-standalone": "node scripts/check-standalone.mjs",
+    "optimize:assets": "node scripts/optimize-assets.mjs"
   },
   "engines": {
     "node": ">=24"
   }
 }
-
-
-
