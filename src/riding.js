@@ -2,14 +2,14 @@ import {fieldGuide} from './field-guide.js';
 import * as T from './vendor/three.module.js';
 import {V,C,dispose,createRider} from './horse-rig.js';
 import {loadHorse,HORSE_ASSET} from './arabian-rig.js';
-import {landscape,dressRidge,RIDE_SCENERY,RIDE_LAZY_SCENERY} from './ride-landscape.js';
+import {landscape,dressRidge,RIDE_SCENERY,RIDE_LAZY_SCENERY,createHoofDust} from './ride-landscape.js';
 import {newRide,stepRide,careHorse,GAITS,CHECKPOINTS,TRAIL,groundHeight} from './ride-physics.js';
 import {createMotion,advanceMotion,smoothDamp,springPoint,obstacleGrid,clearPath} from './ride-motion.js';
 import {trackDistance} from './ride-physics.js';
 import {createHoofAudio} from './horse-audio.js';
 import {bondFromTrust,gaitUnlocked,jumpUnlocked,unlockedTack,equipTack,startCourse,finishCourse,applySpur,calmHorse,syncBond,tickCare} from './horse-systems.js';
 
-export const RIDE_ASSETS=[HORSE_ASSET,...RIDE_SCENERY.map(d=>d[0]),...RIDE_LAZY_SCENERY.map(d=>d[0])];
+export const RIDE_ASSETS=[HORSE_ASSET,...RIDE_SCENERY.map(d=>d[0]),...RIDE_LAZY_SCENERY.map(d=>d[0]),'kaykit_bushland.glb'];
 
 export async function openRiding({getState,saveFind,onComplete,onMilestone,onClose}){
  function pfEmit(type,detail){try{window.dispatchEvent(new CustomEvent('gums:'+type,{detail}));}catch{}}
@@ -140,19 +140,19 @@ export async function openRiding({getState,saveFind,onComplete,onMilestone,onClo
  for(const b of screen.querySelectorAll('[data-hold]')){b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.hold);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>held.delete(b.dataset.hold));}
  try{
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.16;renderer.outputColorSpace=T.SRGBColorSpace;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;renderer.outputColorSpace=T.SRGBColorSpace;
   view.append(renderer.domElement);
   scene=new T.Scene();scene.background=new T.Color(0xc7d3cc);scene.fog=new T.FogExp2(0xc7d3cc,.0072);
   const sky=new T.Mesh(new T.SphereGeometry(175,24,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color(0x809dad)},horizon:{value:new T.Color(0xe2d9be)}},vertexShader:'varying vec3 vDirection; void main(){vDirection=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vDirection;uniform vec3 top;uniform vec3 horizon;void main(){float h=normalize(vDirection).y;gl_FragColor=vec4(mix(horizon,top,smoothstep(-0.06,0.5,h)),1.0); #include <colorspace_fragment> }'.replace(' #include','\n#include').replace('fragment> }','fragment>\n}')}));
   sky.renderOrder=-100;scene.add(sky);
-  scene.add(new T.HemisphereLight(0xf3e6c8,0x6f7650,2.15));
-  const sun=new T.DirectionalLight(0xffe0ae,2.85);sun.position.set(-31,39,-34);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:125});sun.shadow.bias=-.0004;scene.add(sun,sun.target);
-  const fill=new T.DirectionalLight(0xd9c49a,1.25);fill.position.set(26,20,22);scene.add(fill);
-  const ridgeFill=new T.DirectionalLight(0xffd7a1,0.95);ridgeFill.position.set(8,18,70);scene.add(ridgeFill);
+  scene.add(new T.HemisphereLight(0xffe2b8,0x6a6248,1.85));
+  const sun=new T.DirectionalLight(0xffd09a,2.95);sun.position.set(-34,32,-28);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,near:1,far:180});sun.shadow.bias=-.00022;sun.shadow.normalBias=.11;sun.shadow.radius=3.2;sun.shadow.intensity=.48;scene.add(sun,sun.target);
+  const fill=new T.DirectionalLight(0xd9c49a,.85);fill.position.set(26,20,22);scene.add(fill);
+  const ridgeFill=new T.DirectionalLight(0xffd7a1,.55);ridgeFill.position.set(8,18,70);scene.add(ridgeFill);
   const {gates,hitch,paddock:paddockSpot}=landscape(scene);guide.enter(scene,'ridge',groundHeight);hitchPosts=hitch||[];paddock=paddockSpot||paddock;
   rider=createRider(scene);horse=await loadHorse(scene);if(closed){dispose(scene);return;}
   const ridgeMixers=await dressRidge(scene,{lazyRock:true});if(closed){dispose(scene);return;}
-  const hoofDust=createDust(scene),skip=new Set([sky,horse.root,rider.r,hoofDust.points]);let obstacles=collectObstacles(scene,skip),sceneChildren=scene.children.length,obstacleCheck=0;
+  const hoofDust=createHoofDust(scene),skip=new Set([sky,horse.root,rider.r,hoofDust.points]);let obstacles=collectObstacles(scene,skip),sceneChildren=scene.children.length,obstacleCheck=0;
   pf.fog=scene.fog.density;pf.sun=sun;pf.sunColor=sun.color.clone();pfAtmosphere();window.addEventListener('gums:tuning',pfAtmosphere);pfEmit('interior',{room:null});pfEmit('zone',{zone:'ridge',outer:true});
   show('Ready to ride. Walk to the Arabian and press E.',4);setGait(0);refreshTack();
   const printMat=new T.MeshBasicMaterial({color:0x5a4632,transparent:true,opacity:.38,depthWrite:false});
@@ -188,7 +188,7 @@ export async function openRiding({getState,saveFind,onComplete,onMilestone,onClo
    if(ride.whistle>0&&mode==='foot'){const dx=foot.x-ride.x,dz=foot.z-ride.z,d=Math.hypot(dx,dz);if(d>1.6){ride.x+=dx/d*3.1*dt;ride.z+=dz/d*3.1*dt;ride.heading=Math.atan2(dx,dz);ride.speed=3.1;}else{ride.speed=0;ride.whistle=0;}}
    if(ride.speed<4.7&&Math.abs(steer)>.4)motion.lead=steer>0?'right':'left';
    const pose=advanceMotion(motion,ride,dt);phase=pose.phase;const motionGait=pose.gait;
-   if(mode==='mounted'&&!ride.air&&ride.speed>.3){for(const i of pose.contacts){void hoofAudio.beat(motionGait,ride.sliding>.2);const f=pose.feet[i];if((pose.impact||0)>.2){hoofDust.spawn(f.x,f.y,f.z,Math.round(1+pose.impact*4),.55+pose.impact*.7,ride.heading);trauma=Math.min(1,trauma+pose.impact*(motionGait>=3?.11:.07));}}}
+   if(mode==='mounted'&&!ride.air&&ride.speed>.3){for(const i of pose.contacts){void hoofAudio.beat(motionGait,ride.sliding>.2);const f=pose.feet[i];const dusting=motionGait>=1||(pose.impact||0)>.2;if(dusting){const kick=motionGait>=1?.85+motionGait*.2:.55;hoofDust.spawn(f.x,f.y,f.z,Math.round(2+(pose.impact||.2)*5+(motionGait>=1?3:0)),kick+(pose.impact||0)*.7,ride.heading);}if((pose.impact||0)>.2)trauma=Math.min(1,trauma+pose.impact*(motionGait>=3?.11:.07));}}
    if(pose.landed){void hoofAudio.beat(motionGait,false);for(const f of pose.feet)hoofDust.spawn(f.x,f.y,f.z,9,1.1+pose.landed*.5,ride.heading);trauma=Math.min(1,trauma+.22+pose.landed*.35);}
    hoofDust.update(dt);pfSample(dt,motionGait);
    horse.root.position.set(ride.x,groundHeight(ride.x,ride.z)+ride.vertical,ride.z);horse.root.rotation.y=ride.heading;horse.update(motionGait,phase,ride.speed,ride.air,steer,mode==='mounted',{motion:pose,saddled:ride.saddled});horse.root.updateMatrixWorld(true);
@@ -254,22 +254,6 @@ export async function openRiding({getState,saveFind,onComplete,onMilestone,onClo
 }
 
 
-// Lightweight pooled hoof dust: one Points draw call, per-particle fade through vertex alpha.
-function createDust(scene,max=240){
- const pos=new Float32Array(max*3),col=new Float32Array(max*4),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));geo.setAttribute('color',new T.BufferAttribute(col,4).setUsage(T.DynamicDrawUsage));geo.setDrawRange(0,0);
- const size=32,px=new Uint8Array(size*size*4);for(let i=0;i<size*size;i++){const x=(i%size+.5)/size*2-1,y=((i/size|0)+.5)/size*2-1,a=Math.max(0,1-Math.hypot(x,y));px[i*4]=px[i*4+1]=px[i*4+2]=255;px[i*4+3]=Math.round(255*a*a*(3-2*a));}
- const map=new T.DataTexture(px,size,size);map.needsUpdate=true;
- const points=new T.Points(geo,new T.PointsMaterial({size:.62,map,vertexColors:true,transparent:true,depthWrite:false,sizeAttenuation:true}));points.frustumCulled=false;points.renderOrder=2;scene.add(points);
- const P=[],tan=new T.Color(0xc2a77c),grass=new T.Color(0x9c9a6c);
- function spawn(x,y,z,count,strength,heading){if(P.length>=max)return;const onTrack=trackDistance(x,z)<3.4,c=onTrack?tan:grass;if(!onTrack)count=Math.ceil(count*.45);
-  for(let i=0;i<count&&P.length<max;i++){const a=Math.random()*Math.PI*2,h=(.25+Math.random()*.75)*strength,back=-(.4+Math.random()*.8)*strength;
-   P.push({x:x+Math.cos(a)*.08,y:y+.03,z:z+Math.sin(a)*.08,vx:Math.cos(a)*h+Math.sin(heading)*back,vy:(.35+Math.random()*.8)*strength,vz:Math.sin(a)*h+Math.cos(heading)*back,life:0,max:.55+Math.random()*.6,r:c.r,g:c.g,b:c.b,alpha:onTrack?.5:.3});}}
- function update(dt){const drag=Math.exp(-dt*2.6);let n=0;
-  for(let i=P.length-1;i>=0;i--){const q=P[i];q.life+=dt;if(q.life>=q.max){P[i]=P[P.length-1];P.pop();continue;}q.vx*=drag;q.vz*=drag;q.vy=q.vy*drag-.9*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;}
-  for(const q of P){const t=q.life/q.max,fade=Math.min(1,t*6)*(1-t)*(1-t);pos[n*3]=q.x;pos[n*3+1]=q.y;pos[n*3+2]=q.z;col[n*4]=q.r;col[n*4+1]=q.g;col[n*4+2]=q.b;col[n*4+3]=q.alpha*fade;n++;}
-  geo.setDrawRange(0,n);if(n){geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;}}
- return {points,spawn,update};
-}
 function collectObstacles(scene,skip){
  const boxes=[],box=new T.Box3(),m=new T.Matrix4();scene.updateMatrixWorld(true);
  const add=b=>{const sx=b.max.x-b.min.x,sz=b.max.z-b.min.z,sy=b.max.y-b.min.y;if(sy<.6||sx>30||sz>30||!Number.isFinite(sx))return;boxes.push({minX:b.min.x,maxX:b.max.x,minY:b.min.y,maxY:b.max.y,minZ:b.min.z,maxZ:b.max.z});};
