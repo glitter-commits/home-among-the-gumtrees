@@ -1,5 +1,6 @@
-import { load, save, start, newGame, perform, nextSeason, moment, choose, growFamily, improveHome, personality, lifePath, cleanName, validState, updateFamily, SEASONS, MAX_YEARS, TOWN_DESTINATIONS, visitTown, rideHorse, recordRideMemory, type DestinationId, type ActionId, type State, type Result } from './simulation.ts';
+import { load, save, start, newGame, perform, nextSeason, moment, choose, growFamily, improveHome, personality, lifePath, cleanName, validState, updateFamily, SEASONS, MAX_YEARS, TOWN_DESTINATIONS, visitTown, rideHorse, recordRideMemory, touchLandmark, landmarkTouched, LANDMARKS, objective, type DestinationId, type ActionId, type State, type Result, type LandmarkId, type Cue, type Effects } from './simulation.ts';
 import { createWorld, portraitData, townPreview } from './world.ts';
+import { initProfile, noteResult } from './profile-ui.ts';
 
 const paths:Record<string,string>={
   leaf:'M20 4C10 2 3 7 5 14c2 7 13 6 15-10ZM5 20l9-10M9 15l-1-5m4 2 5 1',
@@ -22,7 +23,10 @@ const paths:Record<string,string>={
   check:'m5 12 4 4L19 6',star:'m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
   cake:'M4 11h16v10H4V11ZM3 11c3 6 6-3 9 0s6 3 9 0M8 11V7m4 4V7m4 4V7M8 3v1m4-1v1m4-1v1',
   download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-  cloud:'M6 19a5 5 0 1 1 .8-9.9 7 7 0 0 1 13 1.9A4 4 0 0 1 20 19H6Z'
+  cloud:'M6 19a5 5 0 1 1 .8-9.9 7 7 0 0 1 13 1.9A4 4 0 0 1 20 19H6Z',
+  drop:'M12 2.7S5 10 5 14.5a7 7 0 0 0 14 0C19 10 12 2.7 12 2.7Z',
+  target:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 4a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
+  moon:'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z'
 };
 const icon=(name:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.leaf}"/></svg>`;
 const h=(value:unknown)=>String(value).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]!));
@@ -75,8 +79,10 @@ function render(){
   else if(state.year>=MAX_YEARS){$('life-panel').innerHTML=`<div class="welcome-copy"><p class="eyebrow">THIRTY-FIVE YEARS TOGETHER</p><h2>Look at the life we made.</h2><p>${state.memories.length} little memories. ${state.children.length} ${state.children.length===1?'child':'children'} finding their own way. A place that will always be home.</p></div><div class="welcome-actions"><button class="primary" id="lookback-btn">Open our memory book ${icon('book')}</button><button class="text-button" id="restart-btn">Begin another story</button></div>`;}
   else {
     $('life-panel').innerHTML=`<div class="season-heading"><div><p class="eyebrow">THE LITTLE THINGS MATTER</p><h2>${state.actionsLeft?'How shall we spend the season?':'A season to remember.'}</h2></div><div class="season-time" aria-label="${state.actionsLeft} of 3 activities remaining"><span class="time-dots">${[1,2,3].map(n=>`<i class="${n<=state.actionsLeft?'available':''}"></i>`).join('')}</span><span>${state.actionsLeft} little ${state.actionsLeft===1?'moment':'moments'} left</span></div></div>
-      <div class="activity-grid">${actions.map(a=>{const done=state.performed.includes(a.id),disabled=done||state.actionsLeft===0||(a.id!=='rest'&&state.energy<12);return `<button class="activity ${a.id} ${done?'completed':''}" data-action="${a.id}" ${disabled?'disabled':''}><span class="activity-top"><span class="activity-icon">${icon(done?'check':a.icon)}</span><kbd>${a.key}</kbd></span><strong>${a.title}</strong><span class="activity-description">${a.desc}</span><span class="activity-effect">${done?'A memory kept':a.effect}</span></button>`;}).join('')}</div>
-      <div class="season-footer"><div class="stats"><span title="Closeness grows when you spend time together">${icon('heart')}<span>Closeness <strong>${state.love}%</strong></span></span><span title="Rest restores energy; a new season restores 24 energy">${icon('energy')}<span>Energy <strong>${state.energy}%</strong></span></span><span title="Regular household income covers living costs and adds $40 each season">${icon('jar')}<span>Savings <strong>$${state.money.toLocaleString('en-AU')}</strong></span></span></div><button class="primary next-season" id="next-btn">${m?'A moment before we go':state.season===3?'A new year':'Next season'} ${icon(m?'chat':'arrow')}</button></div>`;
+      ${objectiveCue()}
+      <div class="activity-grid">${actions.map(a=>{const done=state.performed.includes(a.id),disabled=done||state.actionsLeft===0||(a.id!=='rest'&&state.energy<12);return `<button class="activity ${a.id} ${done?'completed':''} ${suggestedActivity()===a.id&&!disabled?'suggested':''}" data-action="${a.id}" ${disabled?'disabled':''}><span class="activity-top"><span class="activity-icon">${icon(done?'check':a.icon)}</span><kbd>${a.key}</kbd></span><strong>${a.title}</strong><span class="activity-description">${a.desc}</span><span class="activity-effect">${done?'A memory kept':a.effect}</span></button>`;}).join('')}</div>
+      ${landmarkRow()}
+      <div class="season-footer"><div class="stats"><span data-stat="love" title="Closeness grows when you spend time together">${icon('heart')}<span>Closeness <strong>${state.love}%</strong></span></span><span data-stat="energy" title="Rest restores energy; a new season restores 24 energy">${icon('energy')}<span>Energy <strong>${state.energy}%</strong></span></span><span data-stat="money" title="Regular household income covers living costs and adds $40 each season">${icon('jar')}<span>Savings <strong>$${state.money.toLocaleString('en-AU')}</strong></span></span></div><button class="primary next-season" id="next-btn">${m?'A moment before we go':state.season===3?'A new year':'Next season'} ${icon(m?'chat':'arrow')}</button></div>`;
   }
 }
 function showDialog(title:string,content:string,kind=''){
@@ -85,9 +91,9 @@ function showDialog(title:string,content:string,kind=''){
   const focus=dialog.querySelector<HTMLElement>('[autofocus], .dialog-inner button, .dialog-inner input');focus?.focus();
 }
 function result(r:Result){
-  if(!r.ok){toast(r.text);return;}
-  persist();
-  showDialog(h(r.title),`<div class="memory-decoration">${icon(r.interest==='curiosity'?'sprout':r.interest==='courage'?'compass':r.interest==='creativity'?'star':'heart')}</div><p class="dialog-story">${h(r.text)}</p>${r.interest?`<p class="gentle-note">A little more ${h(r.interest)}. A little more us.</p>`:''}<button class="primary" data-close>Keep this moment ${icon('check')}</button>`,'memory-result');
+  if(!r.ok){toast(r.text);playCue('soft',.5);return;}
+  persist();feedback(r);
+  showDialog(h(r.title),`<div class="memory-decoration">${icon(r.interest==='curiosity'?'sprout':r.interest==='courage'?'compass':r.interest==='creativity'?'star':'heart')}</div><p class="dialog-story">${h(r.text)}</p>${effectChips(r.effects)}${r.interest?`<p class="gentle-note">A little more ${h(r.interest)}. A little more us.</p>`:''}<button class="primary" data-close>Keep this moment ${icon('check')}</button>`,'memory-result');
 }
 function saveFind(ids:string[], complete:boolean){
   state.discoveries=ids;
@@ -98,16 +104,16 @@ async function launchWorld3D(){
  if(world3dActive)return;
  if(location.protocol==='file:'&&!(globalThis as any).Gums3D){toast('The 3D world requires the included Launch 3D file. This offline HTML still supports the classic game.');return;}
  world3dActive=true;if(dialog.open)dialog.close();
- try{const {open3D}=(globalThis as any).Gums3D??await import('./world3d.js');await open3D({getState:()=>state,saveFind,onAction:(kind:string,value:string)=>{
-  const r=kind==='visit'?visitTown(state,value as DestinationId):perform(state,value as ActionId);
-  if(r.ok)persist();return r;
- },onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'3D world unavailable. Keep playing in 2D.');}
+ try{const {open3D}=await loadWorldModule();await open3D({getState:()=>state,saveFind,onAction:(kind:string,value:string)=>{
+  const r=kind==='visit'?visitTown(state,value as DestinationId):kind==='touch'?touchLandmark(state,value as LandmarkId):perform(state,value as ActionId);
+  if(r.ok){persist();feedback(r);}else playCue('soft',.5);return r;
+ },getObjective:()=>objective(state),onClose:()=>{world3dActive=false;render();}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'3D world unavailable. Keep playing in 2D.');}
 }
 async function launchRiding(){
  if(world3dActive)return;
  if(location.protocol==='file:'&&!(globalThis as any).Gums3D){toast('Open the 3D portable version to ride.');return;}
  world3dActive=true;if(dialog.open)dialog.close();
- try{const {openRiding}=(globalThis as any).Gums3D??await import('./world3d.js');await openRiding({getState:()=>state,saveFind,onComplete:()=>{const r=rideHorse(state);if(r.ok)persist();return r;},onMilestone:(entry:{title:string;text:string})=>{const r=recordRideMemory(state,entry.title,entry.text);if(r.ok)persist();return r;},onClose:()=>{world3dActive=false;}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'Horse riding unavailable.');}
+ try{const {openRiding}=await loadWorldModule();await openRiding({getState:()=>state,saveFind,onComplete:()=>{const r=rideHorse(state);if(r.ok){persist();feedback(r);}return r;},onMilestone:(entry:{title:string;text:string})=>{const r=recordRideMemory(state,entry.title,entry.text);if(r.ok)persist();return r;},onClose:()=>{world3dActive=false;render();}});}catch(err){world3dActive=false;toast(err instanceof Error?err.message:'Horse riding unavailable.');}
 }
 function showTown(){
   const remaining=state.started&&state.year<MAX_YEARS&&state.actionsLeft>0&&!state.performed.includes('explore');
@@ -134,7 +140,7 @@ function showHome(){
 function customise(){
   showDialog('Make this family yours.',`<p class="dialog-subtitle">Every story deserves its own names.</p><form id="custom-form"><div class="form-grid"><label>Your name<input name="you" value="${h(state.names.you)}" maxlength="24" required autofocus></label><label>Your partner’s name<input name="partner" value="${h(state.names.partner)}" maxlength="24" required></label><label>Family name<input name="surname" value="${h(state.names.surname)}" maxlength="24" required></label><label>Your country town<input name="town" value="${h(state.names.town)}" maxlength="24" required></label><label class="full-field">Your daughter’s name<input name="child" value="${h(state.children[0].name)}" maxlength="24" required></label></div><p class="gentle-note">You’ll begin with your two-year-old daughter and a little cottage. There is room for your family to grow.</p><button type="submit" class="primary">${state.started?'Save our names':'This is us'} ${icon('heart')}</button></form>`);
 }
-function settings(){showDialog('A little room to breathe.',`<p class="dialog-subtitle">Your story saves automatically in this browser.</p><div class="settings-list"><button class="setting-row" id="edit-family">${icon('people')}<span>Change our names</span>${icon('arrow')}</button><button class="setting-row" id="export-save">${icon('download')}<span>Download a backup of our story</span>${icon('arrow')}</button><label class="setting-row file-row">${icon('book')}<span>Continue a saved story</span>${icon('arrow')}<input id="import-save" type="file" accept=".json,application/json"></label><button class="setting-row" id="how-play">${icon('compass')}<span>How to play</span>${icon('arrow')}</button><button class="setting-row muted-row" id="new-story">${icon('leaf')}<span>Begin a new story</span>${icon('arrow')}</button></div><p class="gentle-note">An original playable prototype, inspired by the warmth of classic family-life games.</p>`);}
+function settings(){showDialog('A little room to breathe.',`<p class="dialog-subtitle">Your story saves automatically in this browser.</p><div class="settings-list"><button class="setting-row" id="edit-family">${icon('people')}<span>Change our names</span>${icon('arrow')}</button><button class="setting-row" id="export-save">${icon('download')}<span>Download a backup of our story</span>${icon('arrow')}</button><label class="setting-row file-row">${icon('book')}<span>Continue a saved story</span>${icon('arrow')}<input id="import-save" type="file" accept=".json,application/json"></label><button class="setting-row" id="theme-btn">${icon(themeChoice()==='light'?'sun':'moon')}<span>Theme: ${themeLabel()}</span>${icon('arrow')}</button><button class="setting-row" id="how-play">${icon('compass')}<span>How to play</span>${icon('arrow')}</button><button class="setting-row muted-row" id="new-story">${icon('leaf')}<span>Begin a new story</span>${icon('arrow')}</button></div><p class="gentle-note">An original playable prototype, inspired by the warmth of classic family-life games.</p>`);}
 function showHelp(){showDialog('One season at a time.',`<div class="help-steps"><p><span>01</span><strong>Make a little time.</strong> Choose up to three activities each season. Out & about lets you pick a town destination. They change your family’s closeness, your energy, and your children’s interests.</p><p><span>02</span><strong>Be there for the little moments.</strong> Open the speech bubble to make a family choice. Your children develop their own personalities as the years pass.</p><p><span>03</span><strong>Let life unfold.</strong> Turn the season after an activity and a family choice. Four seasons make a year. Your story spans 35 years.</p><p><span>04</span><strong>Make it yours.</strong> Improve the cottage, welcome children, and keep the memories. Download your story in settings to move it to another device.</p></div><p class="gentle-note">Keyboard: 1–5 choose activities · N next season · M memory book · F family · Escape close</p><button class="primary" data-close>Let’s go home ${icon('arrow')}</button>`);}
 function confirmRestart(){showDialog('A new beginning?',`<p class="dialog-story">Starting again replaces the story saved in this browser. You can download a backup first and return to it later.</p><div class="dialog-buttons"><button class="outline-button" id="backup-restart">Download our story</button><button class="primary" id="confirm-restart">Start fresh ${icon('leaf')}</button></div>`);}
 function download(name:string,content:string,type:string){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -145,7 +151,7 @@ function turnSeason(){if(moment(state)){showMoment();return;}const r=nextSeason(
 function toggleSound(){
   sound=!sound;$('sound-btn').innerHTML=icon(sound?'volume':'mute');$('sound-btn').setAttribute('aria-pressed',String(sound));$('sound-btn').setAttribute('aria-label',sound?'Mute countryside sounds':'Turn on countryside sounds');
   if(!sound){clearInterval(birdTimer);void audio?.suspend();return;}
-  try {audio??=new AudioContext();void audio.resume();const chirp=()=>{if(!audio||document.hidden||world3dActive||!sound)return;const now=audio.currentTime;for(let i=0;i<3;i++){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(1400+i*270,now+i*.13);osc.frequency.exponentialRampToValueAtTime(2600-i*180,now+i*.13+.09);gain.gain.setValueAtTime(0,now+i*.13);gain.gain.linearRampToValueAtTime(.024,now+i*.13+.015);gain.gain.exponentialRampToValueAtTime(.001,now+i*.13+.12);osc.connect(gain).connect(audio.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.15);}};chirp();birdTimer=setInterval(chirp,7100);}catch{sound=false;$('sound-btn').setAttribute('aria-pressed','false');toast('Sound is unavailable in this browser.');}
+  try {audio??=new AudioContext();void audio.resume();playCue('chime');const chirp=()=>{if(!audio||document.hidden||!sound)return;const now=audio.currentTime;for(let i=0;i<3;i++){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(1400+i*270,now+i*.13);osc.frequency.exponentialRampToValueAtTime(2600-i*180,now+i*.13+.09);gain.gain.setValueAtTime(0,now+i*.13);gain.gain.linearRampToValueAtTime(.024,now+i*.13+.015);gain.gain.exponentialRampToValueAtTime(.001,now+i*.13+.12);osc.connect(gain).connect(audio.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.15);}};chirp();birdTimer=setInterval(chirp,7100);}catch{sound=false;$('sound-btn').setAttribute('aria-pressed','false');toast('Sound is unavailable in this browser.');}
 }
 app.addEventListener('click',e=>{
   const target=(e.target as HTMLElement).closest<HTMLElement>('button,a');if(!target)return;
@@ -154,6 +160,9 @@ app.addEventListener('click',e=>{
   if(target.dataset.action){runActivity(target.dataset.action as ActionId);return;}
   if(target.dataset.destination){result(visitTown(state,target.dataset.destination as DestinationId));return;}
   if(target.dataset.choice!==undefined){result(choose(state,Number(target.dataset.choice)));return;}
+  if(target.dataset.landmark){landmarkResult(touchLandmark(state,target.dataset.landmark as LandmarkId));return;}
+  if(target.id==='objective-btn'){followObjective();return;}
+  if(target.id==='theme-btn'){cycleTheme();settings();return;}
   const id=target.id;
   if(id==='begin-btn'){start(state);persist();toast('Welcome home. Your story begins here.');}
   else if(['family-btn','household-btn'].includes(id))showFamily();
@@ -186,6 +195,140 @@ document.addEventListener('keydown',e=>{
   const id=Number(e.key);if(id>=1&&id<=5&&state.started){e.preventDefault();runActivity(actions[id-1].id);}
   else if(e.key.toLowerCase()==='n'&&state.started)turnSeason();else if(e.key.toLowerCase()==='m')showJournal();else if(e.key.toLowerCase()==='f')showFamily();
 });
+
+/* ---------- Objective cues, landmarks and feedback ---------- */
+const STAT_WORDS:Record<string,string>={love:'closeness',energy:'energy',money:'savings',garden:'garden'};
+function effectChips(e?:Effects){
+  const list=Object.entries(e||{}).filter(([,v])=>v);if(!list.length)return '';
+  return `<p class="effect-chips" aria-label="Changes">${list.map(([k,v])=>{const n=Number(v),up=n>0;return `<span class="effect-chip ${up?'up':'down'}">${effectText(k,n)}</span>`;}).join('')}</p>`;
+}
+const effectText=(k:string,n:number)=>`${n>0?'+':'−'}${k==='money'?'$':''}${Math.abs(n).toLocaleString('en-AU')}${k==='love'||k==='energy'?'%':''} ${STAT_WORDS[k]}`;
+function effectSummary(e?:Effects){return Object.entries(e||{}).filter(([,v])=>v).map(([k,v])=>effectText(k,Number(v))).join(' · ');}
+function bumpStats(e?:Effects){
+  for(const [k,v] of Object.entries(e||{})){const el=app.querySelector<HTMLElement>(`[data-stat="${k}"]`);if(!el||!v)continue;el.classList.remove('bump-up','bump-down');void el.offsetWidth;el.classList.add(Number(v)>0?'bump-up':'bump-down');}
+}
+function feedback(r:Result){playCue(r.cue||'chime');bumpStats(r.effects);noteResult(r);}
+function landmarkResult(r:Result){
+  if(!r.ok){toast(r.text);playCue('soft',.5);return;}
+  persist();feedback(r);const sum=effectSummary(r.effects);toast(`${r.title}. ${r.text}${sum?' ('+sum+')':''}`);
+}
+function suggestedActivity():ActionId|undefined{const o=objective(state);return o.kind==='activity'?o.activity:o.kind==='visit'?'explore':undefined;}
+function objectiveCue(){
+  const o=objective(state);const verb={begin:'Begin',activity:'Do this',visit:'Go',landmark:'Go',moment:'Open',home:'Plan it',season:'Turn',complete:'Open'}[o.kind];
+  return `<div class="objective-cue" data-kind="${o.kind}"><span class="objective-icon">${icon(o.kind==='moment'?'chat':o.kind==='season'?'arrow':o.kind==='landmark'?'drop':'target')}</span><span class="objective-copy"><small>NEXT</small><strong>${h(o.title)}</strong><span>${h(o.text)}</span></span><button class="objective-go" id="objective-btn">${verb} ${icon('arrow')}</button></div>`;
+}
+function followObjective(){
+  const o=objective(state);
+  if(o.kind==='begin'){start(state);persist();toast('Welcome home. Your story begins here.');}
+  else if(o.kind==='activity'&&o.activity)runActivity(o.activity);
+  else if(o.kind==='visit')showTown();
+  else if(o.kind==='landmark'&&o.landmark)landmarkResult(touchLandmark(state,o.landmark));
+  else if(o.kind==='moment')showMoment();
+  else if(o.kind==='home')showHome();
+  else if(o.kind==='season')turnSeason();
+  else showJournal();
+}
+function landmarkRow(){
+  return `<div class="landmark-row" role="group" aria-label="Around the place. Free, once each season"><p class="landmark-heading"><span>AROUND THE PLACE</span><small>Free · once each season · no activity slot</small></p><div class="landmark-list">${LANDMARKS.map(l=>{const done=landmarkTouched(state,l.id),low=state.energy<l.energy;return `<button class="landmark ${done?'done':''}" data-landmark="${l.id}" ${done||low?'disabled':''} title="${h(l.description)}"><span class="landmark-icon">${icon(done?'check':l.id==='well'?'drop':l.id==='kitchen'?'tea':l.id==='shop'?'home':'jar')}</span><span><strong>${h(l.verb)}</strong><small>${done?'Done this season':h(l.name)+' · '+h(l.effect)}</small></span></button>`;}).join('')}</div></div>`;
+}
+const CUES:Record<Cue,[number,number,OscillatorType,number][]>={
+  chime:[[660,.0,'sine',.18],[990,.08,'sine',.22]],
+  coin:[[1320,0,'square',.05],[1980,.05,'square',.09]],
+  water:[[880,0,'sine',.12],[560,.05,'sine',.14],[740,.14,'sine',.1]],
+  pan:[[300,0,'triangle',.07],[420,.06,'triangle',.08]],
+  page:[[520,0,'triangle',.06],[700,.04,'sine',.1]],
+  hoof:[[120,0,'triangle',.06],[150,.12,'triangle',.06]],
+  leaf:[[740,0,'sine',.14],[880,.1,'sine',.16]],
+  soft:[[330,0,'sine',.12]]
+};
+function playCue(cue:Cue,volume=1){
+  if(!sound||!audio||document.hidden)return;
+  try{const now=audio.currentTime;for(const [freq,at,type,len] of CUES[cue]||CUES.soft){const osc=audio.createOscillator(),gain=audio.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,now+at);if(cue==='water')osc.frequency.exponentialRampToValueAtTime(freq*.7,now+at+len);gain.gain.setValueAtTime(0,now+at);gain.gain.linearRampToValueAtTime((type==='square'?.018:.05)*volume,now+at+.008);gain.gain.exponentialRampToValueAtTime(.0001,now+at+len);osc.connect(gain).connect(audio.destination);osc.start(now+at);osc.stop(now+at+len+.02);}}catch{/* sound is optional */}
+}
+
+/* ---------- Light and dark themes ---------- */
+type ThemeChoice='dark'|'light'|'system';
+const THEME_KEY='gums-theme';
+const themeQuery=matchMedia('(prefers-color-scheme: light)');
+function themeChoice():ThemeChoice{try{const v=localStorage.getItem(THEME_KEY);return v==='light'||v==='system'?v:'dark';}catch{return 'dark';}}
+function themeLabel(){return {dark:'Dusk (dark)',light:'Daylight (light)',system:'Match this device'}[themeChoice()];}
+function applyTheme(){const c=themeChoice();const t=c==='system'?(themeQuery.matches?'light':'dark'):c;document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',t==='light'?'#f5f2e9':'#181e20');}
+function cycleTheme(){const order:ThemeChoice[]=['dark','light','system'];const next=order[(order.indexOf(themeChoice())+1)%3];try{localStorage.setItem(THEME_KEY,next);}catch{/* theme still applies for this visit */}applyTheme();toast(`Theme: ${themeLabel()}`);}
+themeQuery.addEventListener?.('change',()=>{if(themeChoice()==='system')applyTheme();});
+applyTheme();
+
+/* ---------- Riding HUD: reads the riding screen's own readouts and adds a
+   speed/stamina arc, gait pips and a north marker. If the riding markup
+   changes, the missing pieces are skipped. ---------- */
+const GAIT_KEYS=['walk','trot','canter','gallop'];
+function enhanceRidingHud(screen:HTMLElement){
+  if(screen.dataset.hud)return;screen.dataset.hud='1';
+  const info=screen.querySelector<HTMLElement>('.ride-info'),speedBox=screen.querySelector<HTMLElement>('.ride-speed');
+  const speedEl=screen.querySelector<HTMLElement>('#ride-speed'),gaitEl=screen.querySelector<HTMLElement>('#ride-gait');
+  const staminaEl=screen.querySelector<HTMLProgressElement>('#ride-stamina'),map=screen.querySelector<HTMLElement>('.ride-map'),next=screen.querySelector<HTMLElement>('#ride-next');
+  if(!info)return;
+  if(speedBox&&!speedBox.querySelector('.hud-arc'))speedBox.insertAdjacentHTML('afterbegin','<svg class="hud-arc" viewBox="0 0 120 70" aria-hidden="true"><path class="hud-arc-track" d="M10 62a50 50 0 0 1 100 0"/><path class="hud-arc-stamina" pathLength="100" d="M10 62a50 50 0 0 1 100 0"/><path class="hud-arc-speed" pathLength="100" d="M18 62a42 42 0 0 1 84 0"/></svg>');
+  if(gaitEl&&!info.querySelector('.hud-gait-pips'))gaitEl.insertAdjacentHTML('afterend',`<div class="hud-gait-pips" aria-hidden="true">${GAIT_KEYS.map(g=>`<i data-pip="${g}"></i>`).join('')}</div>`);
+  if(map&&!info.querySelector('.hud-north')){const wrap=document.createElement('div');wrap.className='hud-map-wrap';map.before(wrap);wrap.append(map);wrap.insertAdjacentHTML('beforeend','<span class="hud-north" aria-hidden="true">N</span>');}
+  if(next)next.classList.add('hud-prompt');
+  const speedArc=info.querySelector('.hud-arc-speed'),staminaArc=info.querySelector('.hud-arc-stamina');
+  const tick=()=>{
+    if(!screen.isConnected)return;
+    const kmh=Number(speedEl?.textContent)||0,stamina=staminaEl?Number(staminaEl.value):100,g=(gaitEl?.textContent||'').toLowerCase();
+    const sp=Math.min(100,kmh/42*100),st=Math.max(0,Math.min(100,stamina));
+    speedArc?.setAttribute('stroke-dasharray',`${sp.toFixed(1)} 100`);staminaArc?.setAttribute('stroke-dasharray',`${st.toFixed(1)} 100`);
+    const level=GAIT_KEYS.findIndex(k=>g.startsWith(k));info.dataset.gait=level>=0?GAIT_KEYS[level]:g.startsWith('halt')?'halt':'foot';
+    info.querySelectorAll<HTMLElement>('[data-pip]').forEach((p,i)=>p.classList.toggle('on',i<=level));
+    info.classList.toggle('hud-tired',stamina<25);
+    if(next)next.classList.toggle('hud-key',/press [a-z]/i.test(next.textContent||''));
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+new MutationObserver(()=>{const r=document.querySelector<HTMLElement>('.riding-screen');if(r)enhanceRidingHud(r);}).observe(document.body,{childList:true});
+
+
+/* ---------- Open-world horizon compass: a thin strip of bearings and zone marks, no arrows.
+   world3d.js sends 'gums:compass' with the camera heading and each zone's bearing. ---------- */
+window.addEventListener('gums:compass',e=>{
+  const d=(e as CustomEvent).detail as {heading:number,marks:{id:string,label:string,bearing:number,distance:number,objective:boolean}[],zone:string,host:HTMLElement,hidden?:boolean}|null;
+  if(!d?.host)return;const stageEl=d.host.querySelector<HTMLElement>('.world3d-stage');if(!stageEl)return;
+  let strip=stageEl.querySelector<HTMLElement>('.horizon-compass');
+  if(!strip){strip=document.createElement('div');strip.className='horizon-compass';strip.setAttribute('aria-hidden','true');stageEl.append(strip);}
+  strip.hidden=!!d.hidden;if(d.hidden)return;
+  const span=Math.PI*.9,pos=(b:number)=>{const r=((b-d.heading+Math.PI*3)%(Math.PI*2))-Math.PI;return Math.abs(r)>span/2?null:50+r/span*100;};
+  const ticks=[['N',0],['E',Math.PI/2],['S',Math.PI],['W',Math.PI*1.5]].map(([l,b])=>{const x=pos(b as number);return x===null?'':`<b style="left:${x.toFixed(1)}%">${l}</b>`;}).join('');
+  const marks=d.marks.map(m=>{const x=pos(m.bearing);return x===null||m.distance<12?'':`<i class="${m.objective?'objective':''}" style="left:${x.toFixed(1)}%" title="${m.label}"><span>${m.objective?'✦ ':''}${m.label} · ${Math.round(m.distance)} m</span></i>`;}).join('');
+  strip.innerHTML=ticks+marks;
+});
 render();
+initProfile();
 createWorld('world',()=>state,(id)=>showFamily(id));
 
+// ---- Loading bar (#gums-loader in index.html): boot screen, then 3D model progress from 'gums:loading' events ----
+const loadingEl=document.getElementById('gums-loader');
+let loadsActive=false;
+function setLoading(label:string|null,fraction?:number){
+  if(!loadingEl)return;
+  if(label===null){loadingEl.hidden=true;loadingEl.setAttribute('aria-busy','false');return;}
+  const known=fraction!==undefined&&Number.isFinite(fraction),pct=known?Math.round(Math.min(1,Math.max(0,fraction!))*100):0;
+  loadingEl.dataset.mode='assets';loadingEl.hidden=false;loadingEl.setAttribute('aria-busy','true');loadingEl.toggleAttribute('data-indeterminate',!known);
+  document.getElementById('gums-loader-label')!.textContent=label;
+  document.getElementById('gums-loader-pct')!.textContent=known?pct+'%':'';
+  document.getElementById('gums-loader-fill')!.style.width=known?pct+'%':'';
+  if(known)loadingEl.setAttribute('aria-valuenow',String(pct));else loadingEl.removeAttribute('aria-valuenow');
+  loadingEl.setAttribute('aria-valuetext',label+(known?' '+pct+'%':''));
+}
+window.addEventListener('gums:loading',e=>{
+  const d=(e as CustomEvent).detail as {phase:string,loaded?:number,total?:number,label?:string};
+  if(d.phase==='done'){loadsActive=false;setLoading(null);return;}
+  if(d.phase==='error')return;
+  loadsActive=true;const total=d.total??0,loaded=d.loaded??0;
+  setLoading(total>1?`Loading 3D models · ${loaded} of ${total}`:(d.label||'Loading 3D models')+'…',total>1?loaded/total:undefined);
+});
+async function loadWorldModule(){
+  setLoading('Opening the 3D world…');
+  try{const mod=(globalThis as any).Gums3D??await import('./world3d.js');setTimeout(()=>{if(!loadsActive)setLoading(null);},0);return mod;}
+  catch(err){setLoading(null);throw err;}
+}
+setLoading(null); // boot finished: the app has rendered

@@ -8,6 +8,19 @@
   <meta name="description" content="A little Australian town. A home to make your own. Thirty-five years of growing a family, one small moment at a time." />
   <title>Home Among the Gums · A family, a lifetime</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    .gums-loader{position:fixed;inset:0;z-index:10010;display:grid;place-items:center;background:#181e20;color:#f2e6c0;font:500 15px system-ui,sans-serif;transition:opacity .25s,visibility .25s}
+    .gums-loader[data-mode="assets"]{inset:auto 0 64px;background:none;pointer-events:none}
+    .gums-loader[hidden]{display:grid;opacity:0;visibility:hidden}
+    .gums-loader__card{display:grid;gap:10px;width:min(320px,80vw);padding:16px 20px;background:#253a2eee;border:1px solid #63906b;border-radius:10px;box-shadow:0 9px 40px #14211f88}
+    .gums-loader__row{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+    .gums-loader__pct{color:#b5c4a6}
+    .gums-loader__track{position:relative;height:6px;border-radius:3px;background:#14211f;overflow:hidden}
+    .gums-loader__fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:inherit;background:#a6c280;transition:width .2s ease-out}
+    .gums-loader[data-indeterminate] .gums-loader__fill{width:35%;animation:gums-loader-slide 1.1s ease-in-out infinite}
+    @keyframes gums-loader-slide{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+    @media(prefers-reduced-motion:reduce){.gums-loader,.gums-loader__fill{transition:none}.gums-loader[data-indeterminate] .gums-loader__fill{animation:none;width:100%;opacity:.55}}
+  </style>
 </head>
-<body><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
+<body><div id="app"></div><div class="gums-loader" id="gums-loader" data-mode="boot" data-indeterminate role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Loading Home Among the Gums"><div class="gums-loader__card"><div class="gums-loader__row"><span id="gums-loader-label">Loading Home Among the Gums…</span><span class="gums-loader__pct" id="gums-loader-pct"></span></div><div class="gums-loader__track"><span class="gums-loader__fill" id="gums-loader-fill"></span></div></div></div><script type="module" src="/src/main.ts"></script></body>
 </html>

@@ -3,12 +3,12 @@ import { readFile, writeFile, mkdir, copyFile, cp } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const root=resolve(import.meta.dirname,'..');
 await mkdir(resolve(root,'dist'),{recursive:true});
-for(const name of ['simulation','world','main']){
+for(const name of ['simulation','world','profile','profile-ui','main']){
   const source=await readFile(resolve(root,`src/${name}.ts`),'utf8');
   const compiled=stripTypeScriptTypes(source,{mode:'strip'}).replace(/from '(\.\/?[^']+)\.ts'/g,"from '$1.js'").replace(/from '(\.\/?[^']+)(?<!\.js)'/g,"from '$1.js'");
   await writeFile(resolve(root,`dist/${name}.js`),compiled);
 }
-for(const n of ['world3d','riding','ride-physics','horse-rig','ride-landscape','arabian-rig','ride-motion','glb-loader','horse-systems','horse-audio','field-guide','bush-audio']) await copyFile(resolve(root,'src/'+n+'.js'),resolve(root,'dist/'+n+'.js'));
+for(const n of ['world3d','open-world','riding','ride-physics','horse-rig','ride-landscape','arabian-rig','ride-motion','glb-loader','horse-systems','horse-audio','field-guide','bush-audio']) await copyFile(resolve(root,'src/'+n+'.js'),resolve(root,'dist/'+n+'.js'));
 await cp(resolve(root,'public/assets'),resolve(root,'dist/assets'),{recursive:true});
 await cp(resolve(root,'public/vendor'),resolve(root,'dist/vendor'),{recursive:true});
 const baseCSS=await readFile(resolve(root,'src/style.css'),'utf8');
@@ -20,7 +20,7 @@ let html=await readFile(resolve(root,'index.html'),'utf8');
 html=html.replace('<script type="module" src="/src/main.ts"></script>','<script type="module" src="./main.js"></script>').replace('</head>','<link rel="stylesheet" href="./style.css"></head>').replace('href="/favicon.svg"','href="./favicon.svg"');
 await writeFile(resolve(root,'dist/index.html'),html);
 const embedded=[];
-for(const name of ['simulation','world','main']){
+for(const name of ['simulation','world','profile','profile-ui','main']){
   const js=await readFile(resolve(root,`dist/${name}.js`),'utf8');
   embedded.push(js.replace(/^import .*?;\s*$/gm,'').replace(/^export /gm,''));
 }

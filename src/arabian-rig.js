@@ -1,9 +1,18 @@
 import * as T from './vendor/three.module.js';
 import {loadGltfSilent} from './glb-loader.js';
-import {V,mat,ell,rod,segment,createHorse,TAU,C} from './horse-rig.js';
+import {V,mat,ell,rod,segment,TAU,C} from './horse-rig.js';
 import {footPhase,GAITS} from './ride-physics.js';
 export const HORSE_ASSET='arabian-horse.glb';
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
+function earMaterial(source,earAngles){
+ const material=(Array.isArray(source)?source[0]:source).clone();
+ material.onBeforeCompile=shader=>{shader.uniforms.earAngles=earAngles;
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float earMask;\nuniform vec4 earAngles;')
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+   if(abs(earMask)>0.001){float side=sign(earMask),w=abs(earMask);vec2 a=(side<0.0?earAngles.xy:earAngles.zw)*w;vec3 pivot=vec3(side*0.075,1.955,0.9);vec3 q=transformed-pivot;
+    float c=cos(a.x),s=sin(a.x);q=vec3(q.x,q.y*c-q.z*s,q.y*s+q.z*c);float r=-side*a.y;c=cos(r);s=sin(r);q=vec3(q.x*c-q.y*s,q.x*s+q.y*c,q.z);transformed=pivot+q;}`);};
+ material.customProgramCacheKey=()=>'gums-arabian-ears';return material;
+}
 export function skinArabian(mesh,scene){
  const root=new T.Group();scene.add(root);const body=new T.Bone();body.name='Body';const bones=[body],legs=[];
  const add=(parent,name,x,y,z)=>{const b=new T.Bone();b.name=name;parent.add(b);b.position.set(x,y,z);bones.push(b);return b;};
@@ -20,7 +29,11 @@ export function skinArabian(mesh,scene){
   const sum=arr.reduce((s,v)=>s+v[1],0)||1;for(let j=0;j<arr.length;j++){idx[i*4+j]=arr[j][0];weights[i*4+j]=arr[j][1]/sum;}
  }
  g.setAttribute('skinIndex',new T.Uint16BufferAttribute(idx,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
- const sk=new T.SkinnedMesh(g,mesh.material);sk.add(body);root.add(sk);root.updateMatrixWorld(true);sk.bind(new T.Skeleton(bones));sk.castShadow=true;sk.receiveShadow=true;sk.frustumCulled=false;
+ // The skeleton stays at 16 bones; ear flicks are a small vertex rotation about each ear base, driven by uniforms.
+ const earMask=new Float32Array(p.count);for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);earMask[i]=Math.sign(x)*smooth(1.955,2.03,y)*smooth(.025,.055,Math.abs(x))*smooth(.80,.86,z);}
+ g.setAttribute('earMask',new T.Float32BufferAttribute(earMask,1));
+ const earAngles={value:new T.Vector4()},material=earMaterial(mesh.material,earAngles);
+ const sk=new T.SkinnedMesh(g,material);sk.add(body);root.add(sk);root.updateMatrixWorld(true);sk.bind(new T.Skeleton(bones));sk.castShadow=true;sk.receiveShadow=true;sk.frustumCulled=false;
  const saddle=new T.Group();body.add(saddle);saddle.position.set(0,1.43,-.13);const leather=mat(0x452c24,.7),blanket=mat(0x5d6755),metal=mat(0xa6a79b,.4,.6);
  ell(saddle,blanket,0,.01,0,.31,.065,.36);ell(saddle,leather,0,.08,0,.24,.075,.29);ell(saddle,leather,0,.13,-.24,.21,.075,.12);
  for(const s of [-1,1]){rod(saddle,leather,V(s*.24,0,0),V(s*.34,-.55,.04),.022);ell(saddle,metal,s*.34,-.56,.07,.03,.045,.09);}
@@ -44,7 +57,12 @@ export function skinArabian(mesh,scene){
  let lastPose=null;
  function update(gait,phase,speed,air,steer,ridden,options={}){
   const m=options.motion,p=phase*TAU,active=C(speed/1.5,0,1),bob=m?.body??(-.045+active*Math.sin(p*(gait===1?2:1))*(.016+gait*.02));
-  body.position.y=bob;body.rotation.set(m?.pitch??(air?-.12:0),0,m?.roll??(-steer*.025));neck.rotation.x=active*Math.sin(p)*(.035+gait*.015)+(air?-.10:0);neck.rotation.y=steer*.08;head.rotation.x=-neck.rotation.x*.65;tail.rotation.z=.065*Math.sin(p*.7)+steer*.10;tail.rotation.x=active*.08*Math.sin(p+.4);saddle.visible=options.saddled!==false;tack.visible=saddle.visible;
+  body.position.y=bob;body.rotation.set(m?.pitch??(air?-.12:0),0,m?.roll??(-steer*.025));
+  if(m?.neck!=null){// Spring-driven secondary motion from ride-motion.js.
+   neck.rotation.set(m.neck,m.neckYaw,0);head.rotation.set(m.head,m.neckYaw*.4,0);tail.rotation.set(m.tailLift,m.tailSway*.35,m.tailSway);
+   const e=m.ears;earAngles.value.set(e[0].pitch,e[0].roll,e[1].pitch,e[1].roll);
+  }else{neck.rotation.set(active*Math.sin(p)*(.035+gait*.015)+(air?-.10:0),steer*.08,0);head.rotation.set(-neck.rotation.x*.65,0,0);tail.rotation.set(active*.08*Math.sin(p+.4),0,.065*Math.sin(p*.7)+steer*.10);}
+  saddle.visible=options.saddled!==false;tack.visible=saddle.visible;
   root.updateMatrixWorld(true);
   const solved=[];
   for(let i=0;i<4;i++){
@@ -65,5 +83,16 @@ export function skinArabian(mesh,scene){
  }
  update(0,0,0,false,0,false);updateReins(null,false);return {root,body,update,updateReins,saddlePoint,stirrupPoints,saddleY:1.57,get lastPose(){return lastPose;}};
 }
-export async function loadHorse(scene){try{const gltf=await loadGltfSilent(HORSE_ASSET);if(!gltf)throw Error('No horse mesh');let mesh;gltf.scene.traverse(o=>{if(o.isMesh&&!mesh)mesh=o;});if(!mesh?.geometry)throw Error('No horse mesh');const horse=skinArabian(mesh,scene);horse.source='Custom-rigged Arabian';return horse;}catch{const h=createHorse(scene);h.saddleY=1.75;h.source='Procedural fallback';return h;}}
+export async function loadHorse(scene){
+ try{
+  const gltf=await loadGltfSilent(HORSE_ASSET);
+  if(!gltf)throw Error('Arabian horse model missing');
+  let mesh;gltf.scene.traverse(o=>{if(o.isMesh&&!mesh)mesh=o;});
+  if(!mesh?.geometry)throw Error('No horse mesh');
+  const horse=skinArabian(mesh,scene);horse.source='Custom-rigged Arabian';return horse;
+ }catch(e){
+  console.error('The textured Arabian could not load',e);
+  throw e instanceof Error?e:new Error('The textured Arabian could not load');
+ }
+}
 

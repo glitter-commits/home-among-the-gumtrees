@@ -68,6 +68,9 @@ The source ZIP includes public assets; Launch-3D.cmd builds dist locally with No
 ## Public staged 3D scenery
 Homestead, creek, lookout, Wattle Cove and Gumtree Ridge now load the public staged nature, bushland, homestead and coastal GLBs with the stock Three.js loader. Heavy rocky terrain is lazy-loaded so the first ride stays responsive. Missing models fall back to simple placeholder scenery without interrupting play. The separate portable HTML includes everything and requires no Node installation. Optional synthesized hoof sounds can be enabled using the riding HUD.
 
+## Combined build
+This edition keeps the later horse-care, field journal, Wattle Cove and textured Arabian from the Gumtrees line, and adds the open-world valley, lighting, riding feel, Draco loading bar, HUD themes and behavioural profiling from the v0.9 tree. Explore in 3D is one continuous world: village, river, highlands, outpost, Wattle Cove, night and interiors. Horse riding still opens the Gumtree Ridge care circuit. The portable `Home_Among_the_Gums_3D.html` file embeds the models and Draco decoder so a friend can open it by double-click. A later rigged stallion was compared and left out because its painted coat and hair cards look clearly weaker than the textured Arabian; see ASSET-REGISTER.md.
+
 ## Version 0.5 — Equestrian overhaul
 This is a non-destructive continuation of v0.4. The family game, save format, locations, trail route, keyboard shortcuts and 18 referenced assets remain intact. The model is the same Arabian supplied by Ruby, optimized to 159,999 triangles from 800,000 with the original texture set. The original mesh remains in v0.4.
 

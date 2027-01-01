@@ -18,9 +18,20 @@ export type State = {
 };
 export type Choice = { label: string; hint: string; interest: Interest; text: string };
 export type Moment = { id: string; eyebrow: string; title: string; text: string; choices: Choice[] };
-export type Result = { ok: boolean; title: string; text: string; interest?: Interest };
+export type Stat = 'love' | 'energy' | 'money' | 'garden';
+export type Effects = Partial<Record<Stat, number>>;
+/** A short audio/visual signature the interface can play for a result. */
+export type Cue = 'chime' | 'coin' | 'water' | 'pan' | 'page' | 'hoof' | 'leaf' | 'soft';
+export type Result = { ok: boolean; title: string; text: string; interest?: Interest; effects?: Effects; cue?: Cue; landmark?: LandmarkId };
 export const MAX_YEARS = 35;
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
+const snapshot = (s: State): Record<Stat, number> => ({ love: s.love, energy: s.energy, money: s.money, garden: s.garden });
+/** Attach the visible stat changes and a feedback cue to a successful result. */
+function settle(s: State, before: Record<Stat, number>, r: Result, cue: Cue): Result {
+  const effects: Effects = {};
+  for (const k of ['love', 'energy', 'money', 'garden'] as Stat[]) { const d = s[k] - before[k]; if (d) effects[k] = d; }
+  return { ...r, effects, cue };
+}
 export const cleanName = (s: string, fallback: string) => s.trim().replace(/[<>\u0000-\u001f]/g, '').slice(0, 24) || fallback;
 export function makeChild(name: string, age = 0, id = 'child-1', gender?: Child['gender']): Child {
   return { id, name: cleanName(name, 'Charlie'), age, ...(gender ? {gender} : {}), bond: 65, interests: { creativity: 10, curiosity: 10, kindness: 10, courage: 10 } };
@@ -47,6 +58,7 @@ export function perform(s: State, id: ActionId): Result {
   if (s.actionsLeft < 1) return { ok: false, title: 'A season well spent', text: 'Turn the season to see what happens next.' };
   if (s.performed.includes(id)) return { ok: false, title: 'Already enjoyed this season', text: 'Try something different, or turn the season.' };
   if (id !== 'rest' && s.energy < 12) return { ok: false, title: 'Time to put your feet up', text: 'Choose a quiet afternoon to restore your energy.' };
+  const before = snapshot(s);
   s.actionsLeft--; s.performed.push(id);
   const child = s.children[(s.year + s.season) % Math.max(1, s.children.length)];
   let result: Result;
@@ -83,7 +95,7 @@ export function perform(s: State, id: ActionId): Result {
     result = { ok: true, title: 'The art of doing very little', text: 'A book, a blanket, the soft rustle of gum leaves. Somewhere in the house, someone is humming. You let the afternoon be enough.', interest: 'creativity' };
   }
   remember(s, result.title, result.text, id === 'work' ? 'jar' : id === 'garden' ? 'leaf' : 'heart');
-  return result;
+  return settle(s, before, result, ({ together: 'chime', garden: 'leaf', explore: 'leaf', work: 'coin', rest: 'soft' } as const)[id]);
 }
 export function visitTown(s: State, id: DestinationId): Result {
   const place = TOWN_DESTINATIONS.find(p => p.id === id);
@@ -93,6 +105,7 @@ export function visitTown(s: State, id: DestinationId): Result {
   if (s.energy < place.energy) return {ok:false,title:'A little rest first',text:'You need '+place.energy+' energy for this outing.'};
   if (s.money < place.cost) return {ok:false,title:'A little saving first',text:'Choose a free outing or save $'+place.cost+'.'};
   const child=s.children[(s.year+s.season)%s.children.length];
+  const before=snapshot(s);
   s.actionsLeft--;s.performed.push('explore');s.energy=clamp(s.energy-place.energy);s.money-=place.cost;
   s.love=clamp(s.love+(id==='market'?7:5));
   const tales:Record<DestinationId,string[]> = {
@@ -109,7 +122,7 @@ export function visitTown(s: State, id: DestinationId): Result {
   const title='An afternoon at '+(id==='creek'?'the creek':id==='library'?'the library':id==='market'?'the general store':'the lookout');
   const text=tales[id][s.season];
   remember(s,title,text,id==='library'?'book':id==='creek'||id==='lookout'?'leaf':'heart');
-  return {ok:true,title,text,interest:place.interest};
+  return settle(s,before,{ok:true,title,text,interest:place.interest},({creek:'water',library:'page',market:'coin',lookout:'leaf'} as const)[id]);
 }
 export function moment(s: State): Moment | null {
   if (!s.started || s.year >= MAX_YEARS) return null;
@@ -160,10 +173,11 @@ export function choose(s: State, index: number): Result {
   const m = moment(s); const choice = m?.choices[index];
   if (!m || !choice) return { ok: false, title: 'A moment already kept', text: 'There will be more moments next season.' };
   const c = s.children.find(child => child.age < 19) || s.children[0];
+  const before = snapshot(s);
   if (c) { c.interests[choice.interest] = clamp(c.interests[choice.interest] + 9); c.bond = clamp(c.bond + 4); }
   s.love = clamp(s.love + 3); s.resolved.push(m.id);
   remember(s, m.title, choice.text, 'star');
-  return { ok: true, title: m.title, text: choice.text, interest: choice.interest };
+  return settle(s, before, { ok: true, title: m.title, text: choice.text, interest: choice.interest }, 'chime');
 }
 export function nextSeason(s: State): Result {
   if (!s.started || s.year >= MAX_YEARS) return { ok: false, title: 'Our story', text: 'A lifetime of little things, kept close.' };
@@ -179,7 +193,7 @@ export function nextSeason(s: State): Result {
     if ([5, 10, 20, 30].includes(s.year)) remember(s, `${s.year} years, still us`, `${s.year} years since you and ${s.names.partner} unpacked those boxes. There is more of your life in this house than you could ever pack away.`, 'heart');
   }
   s.money += 40; s.energy = clamp(s.energy + 24); s.love = clamp(s.love - 2); s.garden = clamp(s.garden - 3);
-  s.actionsLeft = 3; s.performed = [];
+  s.actionsLeft = 3; s.performed = []; s.resolved = s.resolved.filter(x => !x.startsWith(TOUCH_PREFIX));
   if (s.year >= MAX_YEARS) { remember(s, 'A home full of a lifetime', 'Thirty-five years. The house holds every version of your family. The life you made is in the little things.', 'home'); return { ok: true, title: 'Look at the life we made', text: 'Thirty-five years of ordinary, extraordinary moments. Open your memory book to look back.' }; }
   return { ok: true, title: `${SEASONS[s.season]} comes to ${s.names.town}`, text: `A new season, a little more life. Your regular household budget adds $40 to savings after living costs.` };
 }
@@ -194,11 +208,12 @@ export function improveHome(s: State): Result {
   if (s.improvements >= 3) return { ok: false, title: 'Home, made ours', text: 'The verandah, veggie beds, and fairy lights are all here.' };
   if (!s.started || s.year >= MAX_YEARS) return { ok: false, title: 'A home for your story', text: 'Begin a new story to make this place your own.' };
   if (s.money < cost) return { ok: false, title: 'A dream for the rainy-day jar', text: `Save $${cost} to make this little home improvement.` };
+  const before = snapshot(s);
   s.money -= cost; s.improvements++; s.love = clamp(s.love + 5);
   const titles = ['A place to sit together', 'Room for things to grow', 'A little light at the end of the day'];
   const lines = ['You put a picnic table in the garden. It will see homework, birthday cakes, and long, unhurried lunches.', 'New raised beds fill the garden. A small patch of the world, cared for by all of you.', 'Fairy lights stretch along the verandah. You sit outside after dark, and nobody wants to go in.'];
   remember(s, titles[s.improvements - 1], lines[s.improvements - 1], 'home');
-  return { ok: true, title: titles[s.improvements - 1], text: lines[s.improvements - 1] };
+  return settle(s, before, { ok: true, title: titles[s.improvements - 1], text: lines[s.improvements - 1] }, 'chime');
 }
 export function personality(c: Child): string {
   const strongest = (Object.entries(c.interests) as [Interest, number][]).sort((a,b)=>b[1]-a[1])[0];
@@ -229,13 +244,107 @@ export function rideHorse(s: State): Result {
   if (!s.started || s.year>=MAX_YEARS) return {ok:false,title:'Practice ride',text:'Begin a story to keep a riding memory.'};
   if(s.actionsLeft<1||s.performed.includes('explore')) return {ok:false,title:'Practice ride',text:'You have already enjoyed an outing this season.'};
   if(s.energy<15) return {ok:false,title:'Practice ride',text:'You need 15 family energy to record an outing.'};
+  const before=snapshot(s);
   s.actionsLeft--;s.performed.push('explore');s.energy=clamp(s.energy-15);s.love=clamp(s.love+6);
   for(const c of s.children){c.bond=clamp(c.bond+4);c.interests.courage=clamp(c.interests.courage+7);}
   const title='A ride along Gumtree Ridge',text='The sound of hooves on the old trail, gum leaves overhead, and the golden light on the paddocks. A day worth remembering.';
-  remember(s,title,text,'leaf');return {ok:true,title,text,interest:'courage'};
+  remember(s,title,text,'leaf');return settle(s,before,{ok:true,title,text,interest:'courage'},'hoof');
 }
 export function recordRideMemory(s: State, title: string, text: string): Result {
   if (!s.started || s.year >= MAX_YEARS) return { ok: false, title: 'Practice ride', text: 'Begin a story to keep a riding memory.' };
   remember(s, title, text, 'leaf');
   return { ok: true, title, text, interest: 'courage' };
+}
+
+// ---------------------------------------------------------------------------
+// Landmarks: small, free, once-a-season interactions around the places in the
+// 3D world (the well, the market stall, the kitchen bench and the shop
+// counter). They never use a season slot and never change the save schema:
+// the once-a-season marker lives in `resolved` and is cleared each new season.
+// ---------------------------------------------------------------------------
+export type LandmarkId = 'well' | 'market_stall' | 'kitchen' | 'shop';
+const TOUCH_PREFIX = 'touch:';
+export const LANDMARKS = [
+  {id:'well', name:'The old well', location:'home', verb:'Draw water', description:'Carry a bucket to the veggie patch.', effect:'+ garden · − a little energy', energy:3, cue:'water'},
+  {id:'market_stall', name:'Market stall', location:'market', verb:'Chat at the stall', description:'Hear what is fresh this season.', effect:'+ closeness', energy:0, cue:'coin'},
+  {id:'kitchen', name:'Kitchen bench', location:'kitchen', verb:'Make sandwiches', description:'Build a stack of sandwiches for later.', effect:'+ energy · + bond', energy:0, cue:'pan'},
+  {id:'shop', name:'Shop counter', location:'market', verb:'Ask at the counter', description:'Check prices for the next home project.', effect:'A plan for your savings', energy:0, cue:'chime'}
+] as const;
+const touchKey = (s: State, id: LandmarkId) => `${TOUCH_PREFIX}${id}:${s.year}:${s.season}`;
+export function landmarkTouched(s: State, id: LandmarkId): boolean { return s.resolved.includes(touchKey(s, id)); }
+export function nextImprovementCost(s: State): number | null { return s.improvements >= 3 ? null : [350, 500, 700][s.improvements]; }
+export function touchLandmark(s: State, id: LandmarkId): Result {
+  const spot = LANDMARKS.find(l => l.id === id);
+  if (!spot) return { ok: false, title: 'Nothing here', text: 'Choose a landmark on the map.' };
+  if (!s.started || s.year >= MAX_YEARS) return { ok: false, title: spot.name, text: 'Begin a story to visit the landmarks.' };
+  if (landmarkTouched(s, id)) return { ok: false, title: spot.name, text: 'You have already been here this season. Come back next season.' };
+  if (s.energy < spot.energy) return { ok: false, title: spot.name, text: `You need ${spot.energy} energy. A quiet afternoon will help.` };
+  const before = snapshot(s);
+  const child = s.children[(s.year + s.season) % s.children.length];
+  const firstTime = !s.memories.some(m => m.title === FIRST_VISIT[id][0]);
+  let title: string, text: string;
+  if (id === 'well') {
+    const dry = s.season === 1; const wasReady = s.garden >= 50;
+    s.garden = clamp(s.garden + (dry ? 8 : 5)); s.energy = clamp(s.energy - spot.energy);
+    title = dry ? 'Water for a thirsty garden' : 'A bucket from the well';
+    const toHarvest = 50 - s.garden;
+    text = `${child.name} helps you wind the handle and carry the bucket to the veggie patch. ` +
+      (s.garden >= 50 ? (wasReady ? 'The beds are full and green.' : 'The patch is ready. Tend the garden this season to bring in a harvest.') : `${toHarvest} more garden care until the first harvest.`);
+  } else if (id === 'market_stall') {
+    s.love = clamp(s.love + 2);
+    const produce = ['strawberries and new peas', 'peaches and sweet corn', 'apples and pumpkins', 'oranges and leeks'][s.season];
+    const place = TOWN_DESTINATIONS.find(p => p.id === 'market')!;
+    title = 'News from the stall';
+    text = `The stallholder has ${produce} today and asks after ${child.name}. ` +
+      (s.money >= place.cost ? `A general store outing costs $${place.cost}. You can afford it.` : `Save $${place.cost - s.money} more for a general store outing.`);
+  } else if (id === 'kitchen') {
+    s.energy = clamp(s.energy + 6); child.bond = clamp(child.bond + 2);
+    title = 'Sandwiches on the bench';
+    text = `Bread, butter and whatever is in the fridge. ${child.name} insists on cutting them into triangles. Lunch is sorted for later.`;
+  } else {
+    const cost = nextImprovementCost(s);
+    s.love = clamp(s.love + 1);
+    const names = ['the garden table', 'bigger veggie beds', 'verandah fairy lights'];
+    title = 'Asking at the counter';
+    text = cost === null ? 'The shopkeeper laughs. “Your place has everything already.” You buy a packet of seeds anyway.'
+      : s.money >= cost ? `Supplies for ${names[s.improvements]} cost $${cost}. You have enough. Open Make it ours to build it.`
+      : `Supplies for ${names[s.improvements]} cost $${cost}. You need $${cost - s.money} more.`;
+  }
+  s.resolved.push(touchKey(s, id));
+  if (firstTime) remember(s, FIRST_VISIT[id][0], FIRST_VISIT[id][1], id === 'well' ? 'leaf' : id === 'kitchen' ? 'heart' : 'jar');
+  return settle(s, before, { ok: true, title, text, landmark: id }, spot.cue);
+}
+const FIRST_VISIT: Record<LandmarkId, [string, string]> = {
+  well: ['The old well still works', 'The handle squeaks and the rope is new, but the water is cold and clear. The garden will be glad of it.'],
+  market_stall: ['A friendly face at the stall', 'The stallholder remembers everyone’s name by the second visit. It already feels like your town.'],
+  kitchen: ['Our first kitchen sandwiches', 'Crumbs everywhere and nobody minds. The kitchen starts to feel like the heart of the house.'],
+  shop: ['A tab at the general store', 'The shopkeeper writes your surname in the ledger. Now you are locals.']
+};
+
+// ---------------------------------------------------------------------------
+// Objective cues: one clear next step for the HUD, the 2D panel and the 3D
+// world. `location` matches the 3D location ids in world3d.js.
+// ---------------------------------------------------------------------------
+export type Objective = {
+  kind: 'begin' | 'activity' | 'visit' | 'landmark' | 'moment' | 'home' | 'season' | 'complete';
+  title: string; text: string; activity?: ActionId; destination?: DestinationId; landmark?: LandmarkId; location?: string;
+};
+export function objective(s: State): Objective {
+  if (!s.started) return { kind: 'begin', title: 'Begin your story', text: 'Open the door to the cottage and start your first season.' };
+  if (s.year >= MAX_YEARS) return { kind: 'complete', title: 'Look back together', text: 'Open the memory book to see the life you made.' };
+  const m = moment(s); const name = (s.children.find(c => c.age < 19) || s.children[0]).name;
+  const can = (id: ActionId) => !s.performed.includes(id) && (id === 'rest' || s.energy >= 12);
+  if (s.actionsLeft === 3) {
+    if (s.energy < 24) return { kind: 'activity', activity: 'rest', location: 'lounge', title: 'Put your feet up', text: `Energy is ${s.energy}%. A quiet afternoon restores 28.` };
+    if (s.garden < 50 && s.garden >= 37 && !landmarkTouched(s, 'well')) return { kind: 'landmark', landmark: 'well', location: 'home', title: 'Draw water at the well', text: `The garden is ${s.garden}% grown. Water from the well brings the first harvest closer, and it is free.` };
+    if (s.garden >= 50 && can('garden')) return { kind: 'activity', activity: 'garden', location: 'home', title: 'Bring in the harvest', text: 'The veggie patch is ready. Tending it this season saves $65.' };
+    if (s.love < 55) return { kind: 'activity', activity: 'together', location: 'kitchen', title: 'Cook together', text: `Closeness is ${s.love}%. Time together in the kitchen adds 8.` };
+    const cost = nextImprovementCost(s);
+    if (cost !== null && s.money >= cost) return { kind: 'home', location: 'market', title: 'Make the cottage yours', text: `You have saved the $${cost} for the next home improvement.` };
+    if (s.money >= 35 && s.energy >= 8) return { kind: 'visit', destination: 'market', location: 'market', title: 'Visit the general store', text: `Share a treat with ${name}. Costs $35 and adds closeness and kindness.` };
+    return { kind: 'activity', activity: 'garden', location: 'home', title: 'Start in the garden', text: 'Grow something side by side. It builds curiosity and, later, a harvest.' };
+  }
+  if (m) return { kind: 'moment', title: m.eyebrow, text: `${name} has something to share before the season turns.` };
+  if (s.actionsLeft === 0) return { kind: 'season', title: SEASONS[s.season] === 'Winter' ? 'Welcome a new year' : `On to ${SEASONS[(s.season + 1) % 4]}`, text: 'Every moment this season is spent. Turn the season.' };
+  return { kind: 'season', title: 'Turn the season, or stay a while', text: `${s.actionsLeft} ${s.actionsLeft === 1 ? 'moment' : 'moments'} left. You can turn the season whenever you are ready.` };
 }

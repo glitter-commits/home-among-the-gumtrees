@@ -67,6 +67,7 @@ import {
 } from '../three.module.js';
 import { toTrianglesDrawMode } from '../utils/BufferGeometryUtils.js';
 import { clone } from '../utils/SkeletonUtils.js';
+import { sharedDracoLoader } from './gums-loaders.js'; // Home Among the Gums patch
 
 /**
  * A loader for the glTF 2.0 format.
@@ -138,7 +139,7 @@ class GLTFLoader extends Loader {
 
 		super( manager );
 
-		this.dracoLoader = null;
+		this.dracoLoader = sharedDracoLoader(); // Home Among the Gums patch: Draco works by default (decoder loads lazily)
 		this.ktx2Loader = null;
 		this.meshoptDecoder = null;
 

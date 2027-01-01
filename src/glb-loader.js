@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { sharedDracoLoader } from './vendor/loaders/gums-loaders.js';
 
 export const PUBLIC_STAGED_ASSETS = Object.freeze([
   'little_house_game_ready.glb',
@@ -49,8 +50,9 @@ class GLTFMaterialsPbrSpecularGlossinessExtension {
   }
 }
 
-function createLoader() {
+export function createGltfLoader() {
   const loader = new GLTFLoader();
+  loader.setDRACOLoader(sharedDracoLoader());
   loader.register(parser => new GLTFMaterialsPbrSpecularGlossinessExtension(parser));
   return loader;
 }
@@ -67,7 +69,7 @@ export async function loadGltfSilent(name) {
       if (!response.ok) return null;
       const buffer = await response.arrayBuffer();
       if (!buffer || buffer.byteLength < 20) return null;
-      return await createLoader().parseAsync(buffer, '');
+      return await createGltfLoader().parseAsync(buffer, '');
     } catch {
       return null;
     }
