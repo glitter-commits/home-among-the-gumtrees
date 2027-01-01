@@ -39,12 +39,21 @@ These files were optimized as plain GLB 2.0 (`EXT_texture_webp` + `KHR_mesh_quan
 | stylized_mushrooms.glb | Homestead and creek undergrowth |
 | stylized_nature_diorama.glb | Homestead backdrop and trail verge |
 | seaside_fishermen_diorama.glb | Wattle Cove coastal diorama |
-| hand_painted_forest.glb | Creek and Gumtree Ridge forest backdrop |
-| stylized_enchanted_forest_diorama.glb | Lookout and ridge forest diorama |
-| sagano_bamboo_forest.glb | Lookout and ridge trail forest |
-| low_poly_environment.glb | Lookout, bay and ridge outdoor set |
-| free_quick_terrain_test.glb | Lookout and distant ridge terrain (optimized staged copy) |
-| rock_terrain.glb | Lazy-loaded distant rocky ridge on Gumtree Ridge |
+| hand_painted_forest.glb | Kept in the asset set; no longer placed, because the canopy reads as lollipop forest rather than eucalypts |
+| stylized_enchanted_forest_diorama.glb | Kept in the asset set; no longer placed, because the dark canopy reads as a black mass |
+| sagano_bamboo_forest.glb | Kept in the asset set; no longer placed on the lookout or ridge |
+| low_poly_environment.glb | Kept in the asset set; no longer placed, because the set includes the same dense canopy |
+| free_quick_terrain_test.glb | Kept in the asset set; no longer placed, because the mesh is a floating terrain slab rather than ground-connected hills |
+| rock_terrain.glb | Kept in the asset set; no longer placed, because the slab underside reads as a hanging tarp |
+
+## Bush scenery pass
+Gumtree Ridge and the open world now use original eucalypt geometry (pale mottled trunks, sparse drooping grey-green crowns), ground-connected procedural hills, blended dirt, dry grass and leaf litter, and scattered rocks, logs, shrubs and grass. The floating terrain slabs are no longer placed.
+
+| Asset | Creator / origin | Licence | Source |
+|---|---|---|---|
+| kaykit_bushland.glb | Kay Lousberg, KayKit Forest Nature Pack 1.0 FREE | CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/) | https://kaylousberg.itch.io/kaykit-forest |
+
+`kaykit_bushland.glb` is a kitbash of selected free-tier rocks (`Rock_1_A`, `Rock_1_E`, `Rock_1_C`), grass (`Grass_1_C`, `Grass_2_C`) and bushes (`Bush_1_E`, `Bush_3_B`). The shared atlas was recoloured toward grey-green foliage and warm sandstone while keeping the original light and dark bands. KayKit trees were not used: they read as the same lollipop canopies this pass replaces. Credit is not required by CC0 and is given here and in the in-game Asset credits. Existing staged pines, rock clusters and homestead props remain in use.
 
 ## Combined build compression
 All public GLBs, including the textured Arabian and the staged bushland/coastal models, were Draco-compressed with `scripts/optimize-assets.mjs`. The Arabian keeps its texture set, capped at 2048 px. The Draco decoder lives in `public/vendor/libs/draco/gltf` and is embedded in the portable HTML.

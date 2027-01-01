@@ -66,9 +66,9 @@ export const LOCATIONS=Object.freeze([
  {id:'market',name:'General store',category:'Town',sub:'Fresh produce and familiar faces',action:'Shop for local treats · $35',type:'visit',value:'market',zone:'village',interior:true,door:'store',anchor:[18,-4],hot:[1.2,3.4],models:[['room_shop.glb',0,-1.8,11.0,0,null,'room'],['market_stall.glb',-6.5,6.2,3.0,.35],['crate.glb',-4.6,8.0,1.0,0],['barrel.glb',6.4,3.4,1.0,0]]},
  {id:'library',name:'Library',category:'Town',sub:'A whole world between the pages',action:'Borrow a book',type:'visit',value:'library',zone:'village',interior:true,door:'library',hot:[0,3.45],models:[['room_library.glb',0,-1.6,11.3,0,null,'room']]},
  {id:'cafe',name:'Country café',category:'Town',sub:'Lunch, milestones and a cup of tea',action:'Share a family meal',type:'action',value:'together',zone:'outpost',interior:true,door:'diner',anchor:[64,128],hot:[0,5.9],models:[['stage__cafeteria__vintage_80.glb',0,-1.8,11.5,0,null,'room'],['sandwich_assembly.glb',5,2.2,2.2,0,null,'room'],['lantern_post.glb',-7.5,-5,.7,0],['barrel.glb',7.5,-4.6,1.0,0]]},
- {id:'creek',name:'The creek',category:'Outdoors',sub:'Follow the water beneath the old footbridge',action:'Explore the creek',type:'visit',value:'creek',zone:'river',anchor:[96,-8],hot:[-9.5,5.5],models:[['arched_bridge.glb',0,0,15,0,'ends'],['rock_cluster.glb',-9,-5.5,3.4,0],['tree_pine.glb',10,7,4.2,0],['lantern_post.glb',-9.5,2.6,.6,0],['hand_painted_forest.glb',0,-13.2,15.5,0],['stylized_mushrooms.glb',7.4,2.2,2.1,.6]]},
- {id:'lookout',name:'Gumtree lookout',category:'Outdoors',sub:'The ridge track above Wattle Creek',action:'Take in the view',type:'visit',value:'lookout',zone:'highlands',anchor:[-96,-92],hot:[2.5,3],models:[['rock_cluster.glb',-5,-3.5,4.0,0],['free_quick_terrain_test.glb',-32,-42,64,.4],['lantern_post.glb',4,1.6,.75,0],['low_poly_environment.glb',-7.6,-7.4,8.4,.2],['sagano_bamboo_forest.glb',7.8,-12.4,13.5,.15],['stylized_enchanted_forest_diorama.glb',-8.2,-12.6,11.2,-.25]]},
- {id:'bay',name:'Wattle Cove',category:'Outdoors',sub:'Salt air, fishermen and the evening tide',action:'Walk the cove shore',type:'visit',value:'creek',zone:'cove',anchor:[168,36],hot:[1.4,4.2],coast:true,models:[['seaside_fishermen_diorama.glb',-3.7,-8,11.5,Math.PI],['rock_cluster.glb',-7.2,1.4,3.0,0],['lantern_post.glb',6.4,-5.4,.7,0],['low_poly_environment.glb',8.4,-9.2,6.2,Math.PI]]}
+ {id:'creek',name:'The creek',category:'Outdoors',sub:'Follow the water beneath the old footbridge',action:'Explore the creek',type:'visit',value:'creek',zone:'river',anchor:[96,-8],hot:[-9.5,5.5],models:[['arched_bridge.glb',0,0,15,0,'ends'],['rock_cluster.glb',-9,-5.5,3.4,0],['lantern_post.glb',-9.5,2.6,.6,0],['stylized_mushrooms.glb',7.4,2.2,2.1,.6]]},
+ {id:'lookout',name:'Gumtree lookout',category:'Outdoors',sub:'The ridge track above Wattle Creek',action:'Take in the view',type:'visit',value:'lookout',zone:'highlands',anchor:[-96,-92],hot:[2.5,3],models:[['rock_cluster.glb',-5,-3.5,4.0,0],['rock_cluster.glb',-18,-16,6.2,.7],['lantern_post.glb',4,1.6,.75,0]]},
+ {id:'bay',name:'Wattle Cove',category:'Outdoors',sub:'Salt air, fishermen and the evening tide',action:'Walk the cove shore',type:'visit',value:'creek',zone:'cove',anchor:[168,36],hot:[1.4,4.2],coast:true,models:[['seaside_fishermen_diorama.glb',-3.7,-8,11.5,Math.PI],['rock_cluster.glb',-7.2,1.4,3.0,0],['lantern_post.glb',6.4,-5.4,.7,0]]}
 ]);
 
 // Small touchable landmarks (simulation.ts touchLandmark ids). Outdoor ones are world positions.
@@ -107,7 +107,7 @@ function highlandWeight(x,z){const dx=x-HIGHLAND.x,dz=z-HIGHLAND.z;return Math.e
 function coveWeight(x,z){const dx=x-168,dz=z-36;return Math.exp(-(dx*dx+dz*dz)/(2*28*28));}
 function lowFrequency(x,z){const r=Math.hypot(x,z),hw=highlandWeight(x,z);
  return 3.2*fbm(x/140,z/140,3,11)+HIGHLAND.peak*hw+smoothstep(r,195,252)*(26+10*fbm(x/60,z/60,2,5));}
-function detail(x,z){const hw=highlandWeight(x,z);return 1.3*fbm(x/26,z/26,3,23)*(.4+.6*hw)+hw*6*(ridged(x/48,z/48,41)-.45);}
+function detail(x,z){const hw=highlandWeight(x,z);return 3.15*fbm(x/22,z/22,3,23)*(.45+.55*hw)+hw*7.2*(ridged(x/48,z/48,41)-.45)+1.15*fbm(x/11,z/11,2,61)+.42*fbm(x/6.5,z/6.5,2,73);}
 // Height before pads: base terrain, smoothed under roads, then the river valley and channel.
 function preliminaryHeight(x,z){
  const low=lowFrequency(x,z),hi=detail(x,z);let h=low+hi;
@@ -132,7 +132,8 @@ export function inWater(x,z){return (riverDistance(x,z)<RIVER.half*1.25&&heightA
 export function groundPaint(x,z,slope=slopeAt(x,z),h=heightAt(x,z)){
  const w=zoneWeights(x,z),road=1-smoothstep(roadDistance(x,z),-.6,1.4),d=riverDistance(x,z),bank=1-smoothstep(d,RIVER.half*1.2,RIVER.half*2.6);
  const rock=clamp((slope-.45)*2.2,0,1)*(.4+.6*w.highlands)+smoothstep(h,24,34)*.5;
- return {road,bank,rock:clamp(rock,0,1),dry:clamp(w.outpost*.9+.5*smoothstep(fbm(x/40,z/40,2,7),.1,.6),0,1),pine:w.highlands,noise:fbm(x/9,z/9,2,3)};
+ const litter=clamp(.32+.5*w.river+.4*w.wild+.24*smoothstep(fbm(x/16,z/16,2,19),-.1,.5),0,1)*(1-road);
+ return {road,bank,rock:clamp(rock,0,1),dry:clamp(w.outpost*.95+.62*smoothstep(fbm(x/40,z/40,2,7),.05,.55),0,1),pine:w.highlands,noise:fbm(x/9,z/9,2,3),litter};
 }
 
 // --- chunks and level of detail -------------------------------------------
@@ -157,19 +158,26 @@ function chunkRandom(ix,iz,salt){let s=(hash2(ix,iz,salt)*4294967296)>>>0||1;ret
 const BLOCKERS_FOR_SCATTER=()=>[...PADS.map(p=>({x:p.x,z:p.z,r:p.r+2})),...SHELLS.map(s=>({x:s.x,z:s.z,r:Math.max(s.w,s.d)*.75}))];
 let scatterBlockers=null;
 function clearOfBuildings(x,z,pad=0){scatterBlockers??=BLOCKERS_FOR_SCATTER();return scatterBlockers.every(b=>Math.hypot(x-b.x,z-b.z)>b.r+pad);}
+function clearOfViews(x,z,radius=12){
+ if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<9||Math.hypot(x-HORSE_HOME.x,z-HORSE_HOME.z)<8)return false;
+ for(const loc of LOCATIONS){if(loc.interior||!loc.hot)continue;const [sx,sz]=worldPos(loc,...loc.hot);if(Math.hypot(x-sx,z-sz)<radius)return false;}
+ return true;
+}
 /**
  * Deterministic scatter for one chunk: {pine,gum,rock,grass} as arrays of [x,y,z,scale,yaw].
  * Density follows the zones: pines and granite in the highlands, gums around the village and river,
  * sparse dry country at the outpost. Nothing lands on roads, pads, buildings or in the river.
  */
 export function chunkScatter(ix,iz){
- const rnd=chunkRandom(ix,iz,97),[ox,oz]=chunkOrigin(ix,iz),c=WORLD.chunk,out={pine:[],gum:[],rock:[],grass:[]};
+ const rnd=chunkRandom(ix,iz,97),[ox,oz]=chunkOrigin(ix,iz),c=WORLD.chunk,out={pine:[],gum:[],rock:[],grass:[],shrub:[],log:[]};
  const tryPlace=(list,count,ok,scale)=>{for(let k=0;k<count;k++){const x=ox+rnd()*c,z=oz+rnd()*c,keep=rnd(),s=scale(rnd()),yaw=rnd()*Math.PI*2;if(Math.abs(x)>WORLD.half-2||Math.abs(z)>WORLD.half-2)continue;if(!ok(x,z,keep))continue;list.push([x,heightAt(x,z),z,s,yaw]);}};
- const open=(x,z,road,river)=>roadDistance(x,z)>road&&riverDistance(x,z)>river&&clearOfBuildings(x,z);
- tryPlace(out.pine,46,(x,z,k)=>{const w=zoneWeights(x,z);const p=.06+.85*w.highlands+.18*w.wild-.06*w.village-.06*w.outpost;return k<p&&open(x,z,4.5,9)&&slopeAt(x,z)<1.1;},r=>.8+r*.75);
- tryPlace(out.gum,18,(x,z,k)=>{const w=zoneWeights(x,z),d=Math.hypot(x,z);const p=(.12+.45*w.river+.3*w.wild*(1-w.highlands))*(d<24?0:1)+(.42*w.village*smoothstep(d,24,40));return k<p&&open(x,z,5,8)&&slopeAt(x,z)<.7;},r=>.85+r*.5);
- tryPlace(out.rock,16,(x,z,k)=>{const w=zoneWeights(x,z),p=.04+.6*w.highlands+.25*w.river*(1-smoothstep(riverDistance(x,z),8,20));return k<p&&open(x,z,3.5,6.5);},r=>.6+r*1.1);
- tryPlace(out.grass,70,(x,z,k)=>{const w=zoneWeights(x,z);return k<.75-.35*w.highlands-.3*w.outpost&&open(x,z,1.2,6)&&slopeAt(x,z)<.8;},r=>.7+r*.8);
+ const open=(x,z,road,river)=>roadDistance(x,z)>road&&riverDistance(x,z)>river&&clearOfBuildings(x,z)&&clearOfViews(x,z);
+ tryPlace(out.pine,46,(x,z,k)=>{const w=zoneWeights(x,z);const p=.06+.85*w.highlands+.18*w.wild-.06*w.village-.06*w.outpost;return k<p&&open(x,z,4.5,9)&&clearOfViews(x,z,18)&&slopeAt(x,z)<1.1;},r=>.8+r*.75);
+ tryPlace(out.gum,56,(x,z,k)=>{const w=zoneWeights(x,z),d=Math.hypot(x,z);const p=(.38+.7*w.river+.55*w.wild*(1-w.highlands)+.46*w.outpost+.32*w.cove)*(d<12?0:1)+(.9*w.village*smoothstep(d,13,24));return k<p&&roadDistance(x,z)>4.2&&riverDistance(x,z)>7&&clearOfBuildings(x,z,1.2)&&clearOfViews(x,z,7)&&slopeAt(x,z)<.8;},r=>1.02+r*.62);
+ tryPlace(out.rock,30,(x,z,k)=>{const w=zoneWeights(x,z),p=.14+.68*w.highlands+.36*w.river*(1-smoothstep(riverDistance(x,z),8,20))+.2*w.cove+.12*w.village+.16*w.outpost;return k<p&&open(x,z,2.6,5.5);},r=>.7+r*1.2);
+ tryPlace(out.grass,120,(x,z,k)=>{const w=zoneWeights(x,z);return k<.88-.22*w.highlands-.12*w.outpost&&open(x,z,.9,5)&&slopeAt(x,z)<.9;},r=>.8+r*.9);
+ tryPlace(out.shrub,34,(x,z,k)=>{const w=zoneWeights(x,z);return k<.36+.38*w.wild+.3*w.river+.28*w.village+.24*w.outpost+.16*w.cove&&open(x,z,1.8,6)&&slopeAt(x,z)<.8;},r=>.8+r*.6);
+ tryPlace(out.log,16,(x,z,k)=>{const w=zoneWeights(x,z);return k<.18+.24*w.wild+.2*w.river+.12*w.village+.1*w.outpost&&open(x,z,2.6,7)&&slopeAt(x,z)<.6;},r=>.85+r*.55);
  return out;
 }
 /** Ridge cairns: local high points across the highlands, plus one at each track junction. */
@@ -187,7 +195,7 @@ export function cairnSites(){
 export const TIMES=Object.freeze([
  {id:'dawn',label:'Dawn',hour:6,az:-.4,el:.12,sun:0xffb48a,sunI:1.6,hemiSky:0xc9c3dc,hemiGround:0x4a4f4c,hemiI:1.0,rim:0xff9e7a,rimI:1.1,fill:0x9fb0dc,fillI:.4,top:0x5f7fb0,horizon:0xf0c3a6,ground:0x6d6a5c,fog:.0062,exposure:1.12,glow:2.0,halo:.45,flies:.35,stars:.12,night:.45,radius:4},
  {id:'day',label:'Midday',hour:12,az:2.2,el:.95,sun:0xfff1d8,sunI:3.0,hemiSky:0xf6f1e0,hemiGround:0x5d6b5a,hemiI:1.5,rim:0xffe2b8,rimI:.55,fill:0xcfdcf5,fillI:.3,top:0x6f9cc4,horizon:0xd9e2d8,ground:0x8d9479,fog:.0042,exposure:1.06,glow:.6,halo:0,flies:.1,stars:0,night:0,radius:3},
- {id:'golden',label:'Golden hour',hour:17.2,az:3.55,el:.3,sun:0xffc788,sunI:3.1,hemiSky:0xf4e6cc,hemiGround:0x55604c,hemiI:1.25,rim:0xffa35c,rimI:1.5,fill:0xa7bde6,fillI:.4,top:0x6f93bf,horizon:0xeccfa4,ground:0x8a7d62,fog:.0048,exposure:1.06,glow:1.5,halo:.3,flies:.3,stars:0,night:.25,radius:3.5},
+ {id:'golden',label:'Golden hour',hour:17.2,az:3.55,el:.34,sun:0xffc788,sunI:3.05,hemiSky:0xf6e4c4,hemiGround:0x7a735c,hemiI:1.92,rim:0xffa35c,rimI:1.35,fill:0xa7bde6,fillI:.7,top:0x4f7eae,horizon:0xf0c992,ground:0x8a7d62,fog:.0046,exposure:1.14,glow:1.55,halo:.3,flies:.3,stars:0,night:.12,radius:3.6},
  {id:'dusk',label:'Dusk',hour:19,az:3.9,el:.07,sun:0xff9862,sunI:1.35,hemiSky:0x9b90b6,hemiGround:0x3e3c3c,hemiI:.95,rim:0xff8752,rimI:1.45,fill:0x7f8fc8,fillI:.45,top:0x3c4c7a,horizon:0xd99a80,ground:0x5b4f4c,fog:.0058,exposure:1.15,glow:3.2,halo:.85,flies:.85,stars:.25,night:.65,radius:4.5},
  {id:'night',label:'Lantern-lit night',hour:22.5,az:1.1,el:.62,sun:0xa4b8e2,sunI:.55,hemiSky:0x3b4b72,hemiGround:0x1b1f24,hemiI:.7,rim:0x8199dc,rimI:.55,fill:0x405080,fillI:.25,top:0x0d1630,horizon:0x2d3b5c,ground:0x1a1c22,fog:.0066,exposure:1.25,glow:4.5,halo:1,flies:1,stars:1,night:1,radius:5}
 ]);

@@ -12,7 +12,8 @@ export const LOGS=Object.freeze([{x:17,z:57,angle:.89,radius:2.4},{x:44,z:53,ang
 const C=(n,min,max)=>Math.max(min,Math.min(max,n));
 export function distanceToSegment(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=C(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);}
 export function trackDistance(x,z){return Math.min(...TRAIL.slice(1).map((b,i)=>distanceToSegment(x,z,TRAIL[i],b)));}
-export function groundHeight(x,z){const d=trackDistance(x,z);const n=.78*Math.sin(x*.05)+.45*Math.sin(z*.071)+.34*Math.sin((x+z)*.10);return n*(.4+.6*C(d/14,0,1))+.20*Math.sin(x*.17+z*.05)*C(d/10,0,1);}
+function ridgeRise(x,z){const outward=Math.max(Math.abs(x)-54,-24-z,z-66,0);if(outward<=0)return 0;const t=C(outward/36,0,1),ease=t*t*(3-2*t);const ridge=16+9.2*Math.sin(x*.03+.4)+6.6*Math.cos(z*.026)+4.4*Math.sin((x-z)*.04)+3.1*Math.sin(x*.07+z*.055);return ease*Math.max(8.5,ridge);}
+export function groundHeight(x,z){const d=trackDistance(x,z),fade=C(d/10,0,1);const n=.95*Math.sin(x*.046)+.55*Math.sin(z*.064)+.4*Math.sin((x+z)*.09);const roll=(2.4*Math.sin(x*.028+.4)*Math.cos(z*.024)+1.45*Math.sin((x-z)*.018)+.9*Math.sin(x*.062+z*.048))*fade*fade;return n*(.35+.65*fade)+.32*Math.sin(x*.15+z*.05)*C(d/8,0,1)+roll+ridgeRise(x,z);}
 // Rise over run along a heading, sampled over one horse length so small bumps do not jitter the result.
 export function gradeAlong(x,z,heading,length=1.6,height=groundHeight){const s=Math.sin(heading)*length*.5,c=Math.cos(heading)*length*.5;return (height(x+s,z+c)-height(x-s,z-c))/length;}
 // Tuning lives here so the feel can be adjusted without hunting through the integrator.

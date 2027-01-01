@@ -2,7 +2,8 @@ import * as T from './vendor/three.module.js';
 import { OrbitControls } from './vendor/controls/OrbitControls.js';
 import { mergeGeometries } from './vendor/utils/BufferGeometryUtils.js';
 import { createGltfLoader } from './glb-loader.js'; // Draco decoder, specular-glossiness materials, loading-bar progress
-import { createSky,applyWindSway,applyWaterShimmer,contactShadow,contactShadowMaterial,haloTextureMap,windTime,tickWind,createRain,createMist,createSmoke } from './ride-landscape.js';
+import { createSky,applyWindSway,applyWaterShimmer,contactShadow,contactShadowMaterial,haloTextureMap,windTime,tickWind,createRain,createMist,createSmoke,createHoofDust } from './ride-landscape.js';
+import { applyGroundDetail,eucalyptTrunkGeometry,eucalyptLeafGeometry,eucalyptMaterials,eucalyptLodGeometry,shrubGeometry,logGeometry,grassTuftGeometry,kitParts } from './bush-scenery.js';
 import * as OW from './open-world.js';
 import { loadHorse } from './arabian-rig.js';
 import { createRider } from './horse-rig.js';
@@ -16,7 +17,7 @@ import { gaitUnlocked, jumpUnlocked, tickCare, syncBond, applySpur, calmHorse } 
 // (scope 'room') stream in when the player walks up to their door.
 const { LOCATIONS,ZONES,TIMES } = OW;
 const SEASON_NAMES=['Spring','Summer','Autumn','Winter'];
-const COLORS=[{grass:0x799769,sky:0xc8d9bc,light:0xffe1b0,leaf:0x82976e},{grass:0x949765,sky:0xefcf9f,light:0xffdca0,leaf:0x929c57},{grass:0x8e8555,sky:0xe8bda0,light:0xffca97,leaf:0xa48e59},{grass:0x657d70,sky:0xb2c6cb,light:0xe0e9f0,leaf:0x6d8b77}];
+const COLORS=[{grass:0x7a844c,sky:0xc8d9bc,light:0xffe1b0,leaf:0x8a9670},{grass:0x8f8a52,sky:0xefcf9f,light:0xffdca0,leaf:0x9a9460},{grass:0x8a7a4c,sky:0xe8bda0,light:0xffca97,leaf:0xa08a58},{grass:0x6a7860,sky:0xb2c6cb,light:0xe0e9f0,leaf:0x748672}];
 // Interior presets. key is window light; lamp tints the practical lights placed on each room's glowing fittings.
 const INTERIORS={
  kitchen:{bg:0xb39a7f,hemiSky:0xfff0d8,hemiGround:0x6b5442,hemiI:1.35,key:0xfff0d2,keyI:2.7,keyPos:[-9,15,9],rim:0xffc990,rimI:.85,fill:0xd6e4ff,fillI:.35,fog:.011,exposure:1.1,lamp:0xffcf8f,lampI:5,glow:1.6,window:0x9cc8ff},
@@ -116,18 +117,19 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
  stage.append(renderer.domElement);renderer.domElement.setAttribute('aria-label','Interactive 3D world');
  const scene=new T.Scene();const camera=new T.PerspectiveCamera(50,1,.1,420);camera.position.set(-4,9,16);
+ const hoofDust=createHoofDust(scene,{onTrack:(x,z)=>OW.roadDistance(x,z)<1.6});
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.1;controls.enablePan=false;
  const motion=matchMedia('(prefers-reduced-motion: reduce)').matches;
  // Lighting rig: sky/ground hemisphere, shadowed key (sun, moon or window), warm rim from behind, cool fill.
  const sky=createSky();scene.add(sky);scene.fog=new T.FogExp2(0xc8d9bc,.005);
- const ambient=new T.HemisphereLight(0xfff3dc,0x596b6d,1.4);scene.add(ambient);
- const sun=new T.DirectionalLight(0xffe3ae,3);sun.castShadow=true;const sm=coarse?1024:2048;sun.shadow.mapSize.set(sm,sm);Object.assign(sun.shadow.camera,{left:-34,right:34,top:34,bottom:-34,near:1,far:180});sun.shadow.bias=-.0004;sun.shadow.normalBias=.04;scene.add(sun,sun.target);
+ const ambient=new T.HemisphereLight(0xfff1d6,0x6d6a58,1.85);scene.add(ambient);
+ const sun=new T.DirectionalLight(0xffe3ae,3);sun.castShadow=true;const sm=coarse?1024:2048;sun.shadow.mapSize.set(sm,sm);Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:210});sun.shadow.bias=-.00022;sun.shadow.normalBias=.11;sun.shadow.intensity=.4;scene.add(sun,sun.target);
  const rim=new T.DirectionalLight(0xffa35c,1.5);scene.add(rim);const fill=new T.DirectionalLight(0xa7bde6,.35);scene.add(fill);
  const lamps=[0,1,2].map(()=>{const l=new T.PointLight(0xffc06a,0,9,2);l.position.set(0,-200,0);scene.add(l);return l;});
  const loader=createGltfLoader(); // compressed .glb (KHR_draco_mesh_compression); decoder is embedded in the portable build
  const raycaster=new T.Raycaster(),pointer=new T.Vector2();
  const world=new T.Group();world.name='open-world';scene.add(world);
- const terrainMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.97});
+ const terrainMat=applyGroundDetail(new T.MeshStandardMaterial({vertexColors:true,roughness:.97}),{scale:.2});
  const glowMats=new Set(),windowMats=new Set(),worldHalos=[],worldLampSpots=[],colliders=[],walkGrids=[],props=[],hotRings=new Map();
  const keys=new Set(),chunks=new Map(),modelCache=new Map();
  const guide=fieldGuide(host.querySelector('.world3d-top'),getState(),saveFind||(()=>{}), (x,z)=>{target={x,z};});
@@ -164,7 +166,7 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
  try{const saved=TIMES.find(t=>t.id===localStorage.getItem(TIME_KEY));hour=(saved??TIMES[2]).hour;}catch{hour=TIMES[2].hour;}
  const tmpColor=new T.Color(),tmpColor2=new T.Color(),warmWindow=new T.Color(0xffc477),nightWindow=new T.Color(0x1c2a4a),grey=new T.Color(0x9aa2a8);
  // ---------- terrain chunks with three LOD levels, skirts, and per-chunk instanced scatter ----------
- const pal={dry:new T.Color(),lush:new T.Color(),pine:new T.Color(0x5b6a48),rock:new T.Color(0x8e8b82),bank:new T.Color(0x8a7a5e),road:new T.Color(0xc6af88),outback:new T.Color(0xb69a68)};
+ const pal={dry:new T.Color(),lush:new T.Color(),pine:new T.Color(0x5b6a48),rock:new T.Color(0x8e8b82),bank:new T.Color(0x8a7a5e),road:new T.Color(0x9a5530),outback:new T.Color(0xb69a68)};
  function setPalette(){const g=new T.Color(col.grass);pal.grass=g;pal.dry.copy(g).offsetHSL(.02,-.08,.06);pal.lush.copy(g).offsetHSL(-.01,.05,-.07);}
  setPalette();
  function terrainGeometry(ix,iz,segments){
@@ -172,7 +174,7 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
   const H=(i,j)=>i>=0&&j>=0&&i<n&&j<n?heights[j*n+i]:OW.heightAt(ox+i*step,oz+j*step);
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=j*n+i,x=ox+i*step,z=oz+j*step,y=heights[k],dx=(H(i+1,j)-H(i-1,j))/(2*step),dz=(H(i,j+1)-H(i,j-1))/(2*step),l=Math.hypot(dx,1,dz);
    pos.set([x,y,z],k*3);nor.set([-dx/l,1/l,-dz/l],k*3);const p=OW.groundPaint(x,z,Math.hypot(dx,dz),y);
-   c.copy(pal.grass).lerp(p.noise>0?pal.dry:pal.lush,Math.min(1,Math.abs(p.noise)*.9)).lerp(pal.pine,p.pine*.55).lerp(pal.outback,p.dry*.55).lerp(pal.rock,p.rock).lerp(pal.bank,p.bank).lerp(pal.road,p.road*.9);c.toArray(colr,k*3);}
+   c.copy(pal.grass).lerp(p.noise>0?pal.dry:pal.lush,Math.min(1,Math.abs(p.noise)*1.05)).lerp(pal.pine,p.pine*.34).lerp(pal.outback,Math.min(1,p.dry*.85+.18)).lerp(pal.rock,Math.min(1,p.rock+.22*p.pine)).lerp(pal.bank,p.bank).lerp(new T.Color(0x5a422c),(p.litter||0)*.62).lerp(pal.road,Math.min(1,p.road*1.08));c.toArray(colr,k*3);}
   const border=[];for(let i=0;i<n-1;i++)border.push(i);for(let j=0;j<n-1;j++)border.push(j*n+n-1);for(let i=n-1;i>0;i--)border.push((n-1)*n+i);for(let j=n-1;j>0;j--)border.push(j*n);
   border.forEach((b,s)=>{const k=count+s;pos.set([pos[b*3],pos[b*3+1]-3,pos[b*3+2]],k*3);nor.set(nor.subarray(b*3,b*3+3),k*3);colr.set(colr.subarray(b*3,b*3+3),k*3);});
   const idx=[];for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){const a=j*n+i,b=a+1,d=a+n,e=d+1;idx.push(a,d,b,b,d,e);}
@@ -180,13 +182,16 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3));g.setAttribute('color',new T.BufferAttribute(colr,3));g.setIndex(idx);g.computeBoundingSphere();return g;
  }
  // Shared scatter resources, filled once the tree, rock and lantern models load.
- const scatterRes={pine:null,rock:null,lantern:null};
- const gumTrunk=new T.CylinderGeometry(.17,.26,3.4,7).translate(0,1.7,0),gumCrown=new T.IcosahedronGeometry(1,1),gumTrunkMat=mat(0xc0b8a1),gumCrownMat=applyWindSway(mat(col.leaf),{base:-1,scale:.5,amp:.06,speed:.8});
+ const scatterRes={pine:null,rock:null,lantern:null,kit:null};
+ const gumParts=eucalyptMaterials();applyWindSway(gumParts.leaf,{base:-.2,scale:.7,amp:.07,speed:.85});
+ const gumTrunk=eucalyptTrunkGeometry(),gumCrown=eucalyptLeafGeometry(),gumTrunkMat=gumParts.trunk,gumCrownMat=gumParts.leaf;
  const loMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.95});
  const pineLo=mergeGeometries([coloured(strip(new T.ConeGeometry(1.9,7,7).translate(0,5.2,0)),0x45583c),coloured(strip(new T.CylinderGeometry(.18,.26,2,5).translate(0,1,0)),0x6a5240)]);
- const gumLo=mergeGeometries([coloured(strip(new T.IcosahedronGeometry(2.2,0).scale(1.2,.8,1.1).translate(0,4.6,0)),0x7a8d63),coloured(strip(new T.CylinderGeometry(.18,.26,3.6,5).translate(0,1.8,0)),0xbdb39b)]);
+ const gumLo=eucalyptLodGeometry();
+ const shrubGeo=shrubGeometry(),logGeo=logGeometry(),shrubMat=applyWindSway(mat(0x6d7a50),{base:0,scale:1.3,amp:.05,speed:1.05}),logMat=mat(0x6a543c);
  const rockLo=coloured(strip(new T.IcosahedronGeometry(1,0).scale(1.4,.7,1.2).translate(0,.3,0)),0x8a877e);
- const tuftGeo=new T.CylinderGeometry(.02,.11,.2,5).translate(0,.1,0),tuftMat=applyWindSway(mat(0xffffff),{base:0,scale:5,amp:.04,speed:1.4});
+ const tuftGeo=grassTuftGeometry(),tuftMat=applyWindSway(mat(0xffffff),{base:0,scale:2.4,amp:.06,speed:1.4});
+ tuftMat.side=T.DoubleSide;
  const blobGeo=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),blobMat=contactShadowMaterial(.36);
  const dummy=new T.Object3D();
  function instanced(geometry,material,items,place,{cast=false,receive=true,colors=null}={}){
@@ -199,15 +204,24 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
   const data=c.data??=OW.chunkScatter(c.ix,c.iz),g=new T.Group();
   if(band==='hi'){
    if(scatterRes.pine)for(const part of scatterRes.pine)g.add(instanced(part.geometry,part.material,data.pine,placeTree,{cast:true}));
-   g.add(instanced(gumTrunk,gumTrunkMat,data.gum,placeTree,{cast:true}));
-   const crowns=[];for(const t of data.gum)for(const [px,py,pz,r] of [[-.7,3.6,.1,.95],[.7,3.9,0,1.1],[0,4.5,-.3,1.05]])crowns.push([t,px,py,pz,r]);
-   g.add(instanced(gumCrown,gumCrownMat,crowns,([[x,y,z,s,yaw],px,py,pz,r],o)=>{const cs=Math.cos(yaw),sn=Math.sin(yaw);o.position.set(x+(px*cs+pz*sn)*s,y+py*s,z+(-px*sn+pz*cs)*s);o.rotation.set(0,yaw,0);o.scale.set(1.25*r*s,.66*r*s,r*s);},{cast:true}));
-   if(scatterRes.rock)for(const part of scatterRes.rock)g.add(instanced(part.geometry,part.material,data.rock,([x,y,z,s,yaw],o)=>{o.position.set(x,y-.15*s,z);o.rotation.set(0,yaw,0);o.scale.setScalar(s);},{cast:true}));
+   g.add(instanced(gumTrunk,gumTrunkMat,data.gum,([x,y,z,s,yaw],o)=>{o.position.set(x,y-.08,z);o.rotation.set(0,yaw,0);o.scale.set(s*1.4,8.1*s,s*1.4);},{cast:true}));
+   const crowns=instanced(gumCrown,gumCrownMat,data.gum,([x,y,z,s,yaw],o)=>{o.position.set(x,y+4.7*s,z);o.rotation.set(0,yaw,0);o.scale.setScalar(1.42*s);},{cast:false,receive:false,colors:(it,i)=>i%3===0?0xe4edd0:i%3===1?0xd2dcba:0xf0f4e2});g.add(crowns);
+   if(scatterRes.kit){
+    for(const [i,name] of ['rock_a','rock_b','rock_c'].entries()){const part=scatterRes.kit[name],items=data.rock.filter((_,n)=>n%3===i);if(part&&items.length)g.add(instanced(part.geometry,part.material,items,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.setScalar(.85+s*.55);},{cast:true}));}
+    for(const [i,name] of ['bush_a','bush_b'].entries()){const part=scatterRes.kit[name],items=(data.shrub||[]).filter((_,n)=>n%2===i);if(part&&items.length)g.add(instanced(part.geometry,part.material,items,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.setScalar(.9+s*.4);},{cast:true}));}
+   }else{
+    if(scatterRes.rock)for(const part of scatterRes.rock)g.add(instanced(part.geometry,part.material,data.rock,([x,y,z,s,yaw],o)=>{o.position.set(x,y-.15*s,z);o.rotation.set(0,yaw,0);o.scale.setScalar(s);},{cast:true}));
+    g.add(instanced(shrubGeo,shrubMat,data.shrub||[],([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.setScalar(s);},{cast:true}));
+   }
+   g.add(instanced(logGeo,logMat,data.log||[],([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.setScalar(s);},{cast:true}));
    const blobs=[...data.pine.map(t=>[t,3.3]),...data.gum.map(t=>[t,3.8]),...data.rock.map(t=>[t,3.4])];
    const b=instanced(blobGeo,blobMat,blobs,([[x,y,z,s],w],o)=>{o.position.set(x,y+.05,z);o.rotation.set(0,0,0);o.scale.set(w*s,1,w*s);},{receive:false});b.renderOrder=1;g.add(b);
   }else if(band==='lo'){
    g.add(instanced(pineLo,loMat,data.pine,placeTree));g.add(instanced(gumLo,loMat,data.gum,placeTree));g.add(instanced(rockLo,loMat,data.rock,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.setScalar(s);}));
-  }else g.add(instanced(tuftGeo,tuftMat,data.grass,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,(s-1.1)*.3);o.scale.set(s,s*(.8+s*.3),s);},{colors:(t,i)=>i%4===0?0xd6c281:col.grass}));
+  }else if(scatterRes.kit){
+   const tuftItems=data.grass.filter((_,n)=>n%3!==0);g.add(instanced(tuftGeo,tuftMat,tuftItems,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,(s-1.1)*.3);o.scale.set(s*1.3,s*1.6,s*1.3);},{cast:false,colors:(t,i)=>i%4===0?0xd6c281:col.grass}));
+   for(const [i,name] of ['grass_a','grass_b'].entries()){const part=scatterRes.kit[name],items=data.grass.filter((_,n)=>n%6===i);if(part&&items.length)g.add(instanced(part.geometry,part.material,items,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.setScalar(.85+s*.45);},{cast:false}));}
+  }else g.add(instanced(tuftGeo,tuftMat,data.grass,([x,y,z,s,yaw],o)=>{o.position.set(x,y,z);o.rotation.set(0,yaw,(s-1.1)*.3);o.scale.set(s*1.3,s*1.6,s*1.3);},{colors:(t,i)=>i%4===0?0xd6c281:col.grass}));
   g.name='scatter-'+band;world.add(g);return g;
  }
  function chunkRecord(ix,iz){const k=OW.chunkKey(ix,iz);let c=chunks.get(k);if(!c){c={ix,iz,key:k,lods:[null,null,null],level:-1,bands:{hi:null,lo:null,grass:null},data:null};chunks.set(k,c);}return c;}
@@ -219,7 +233,7 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
   for(let iz=Math.max(0,cz-R);iz<=Math.min(OW.CHUNKS_PER_SIDE-1,cz+R);iz++)for(let ix=Math.max(0,cx-R);ix<=Math.min(OW.CHUNKS_PER_SIDE-1,cx+R);ix++){const d=OW.chunkDistance(ix,iz,focus.x,focus.z);if(d<=OW.STREAM.build)todo.push([d,ix,iz]);}
   todo.sort((a,b)=>a[0]-b[0]);const stats={near:0,mid:0,far:0,instances:0};
   for(const [d,ix,iz] of todo){const c=chunkRecord(ix,iz),level=OW.lodFor(d);
-   if(level>=0&&!c.lods[level]&&performance.now()-t0<budgetMs){const m=new T.Mesh(terrainGeometry(ix,iz,OW.LOD_BANDS[level].segments),terrainMat);m.receiveShadow=true;m.castShadow=level===0;m.name='terrain';m.userData.chunk=c.key;world.add(m);c.lods[level]=m;}
+   if(level>=0&&!c.lods[level]&&performance.now()-t0<budgetMs){const m=new T.Mesh(terrainGeometry(ix,iz,OW.LOD_BANDS[level].segments),terrainMat);m.receiveShadow=true;m.castShadow=false;m.name='terrain';m.userData.chunk=c.key;world.add(m);c.lods[level]=m;}
    let shown=c.lods[level]?level:c.lods.findIndex(Boolean);c.lods.forEach((m,i)=>{if(m)m.visible=i===shown;});c.level=shown;if(shown>=0)stats[['near','mid','far'][shown]]++;
    const want={hi:d<OW.STREAM.scatterNear,lo:d>=OW.STREAM.scatterNear-6&&d<OW.STREAM.scatterMid,grass:d<OW.STREAM.grass};
    for(const band of ['hi','lo','grass']){if(want[band]&&!c.bands[band]&&performance.now()-t0<budgetMs)c.bands[band]=buildScatter(c,band);if(c.bands[band])c.bands[band].visible=want[band]&&!(band==='lo'&&want.hi&&c.bands.hi);}
@@ -297,6 +311,7 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
   if(interior){if(width>=3.3&&z>-10)blockers?.push({x,z,rx:Math.min(width*.45,4.5),rz:Math.min(width*.36,3.6)});}
   else{
    if(name==='free_quick_terrain_test.glb')colliders.push({circle:true,x,z,r:width*.36,text:'The granite summit is too sheer to climb.'});
+   else if(name==='rock_cluster.glb'&&width>5)colliders.push({circle:true,x,z,r:width*.28,text:'The granite is too rough to climb.'});
    else if(snap!=='ends'&&!/lantern_post/.test(name)&&width>=1.2)colliders.push({x,z,hx:fit.x*.46,hz:fit.z*.46});
    props.push({object:model,x,z,cull:name==='free_quick_terrain_test.glb'?999:OW.STREAM.props*clamp(width/4,.35,1.4),name,bounds:new T.Box3().setFromObject(model)});
   }
@@ -355,12 +370,12 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
    exposure=interior.exposure;lampColor=interior.lamp;lampI=interior.lampI*(.45+.9*night);haloI=.22+.6*night;glowI=interior.glow*(1+night);motesI=.22*(1-night);
    for(const m of windowMats){m.emissive.copy(tmpColor.set(interior.window)).lerp(nightWindow,night*.85);m.emissiveIntensity=lerp(1,.6,night);}
   }else{
-   const cloud=atm.cloud,horizon=new T.Color(time.horizon).lerp(tmpColor.set(col.sky),.3*(1-night)).lerp(tmpColor2.copy(grey).multiplyScalar(lerp(1,.35,night)),cloud*.65);
-   scene.background=horizon;scene.fog.color.copy(horizon);scene.fog.density=time.fog*atm.fog;
+   const cloud=atm.cloud,horizon=new T.Color(time.horizon).lerp(tmpColor.set(col.sky),.18*(1-night)).lerp(tmpColor2.copy(grey).multiplyScalar(lerp(1,.35,night)),cloud*.65);
+   scene.background=horizon;scene.fog.color.copy(horizon);scene.fog.density=time.fog*atm.fog*1.18;
    const u=sky.material.uniforms;u.uTop.value.set(time.top).lerp(tmpColor.copy(grey).multiplyScalar(lerp(.95,.3,night)),cloud*.75);u.uHorizon.value.copy(horizon);u.uGround.value.set(time.ground);u.uSunColor.value.set(time.sun);u.uStars.value=time.stars*(1-cloud);u.uGlow.value=(night>.9?.25:.7)*(1-cloud*.85);u.uSunSize.value=night>.9?.99955:.9992;
    const dir=v(Math.cos(time.az)*Math.cos(time.el),Math.sin(time.el),Math.sin(time.az)*Math.cos(time.el));u.uSunDir.value.copy(dir);
-   const p=player.g.position;sun.position.copy(dir).multiplyScalar(70).add(p);sun.target.position.copy(p);sun.color.set(time.sun).lerp(tmpColor.set(col.light),.22*(1-night));sun.intensity=time.sunI*atm.sun;sun.shadow.radius=time.radius*(1+cloud);
-   ambient.color.set(time.hemiSky);ambient.groundColor.set(time.hemiGround);ambient.intensity=time.hemiI*(1+.15*cloud);
+   const p=player.g.position;sun.position.copy(dir).multiplyScalar(70).add(p);sun.target.position.copy(p);sun.color.set(time.sun).lerp(tmpColor.set(col.light),.22*(1-night));sun.intensity=time.sunI*atm.sun;sun.shadow.radius=Math.max(2.8,time.radius*(1+cloud));sun.shadow.intensity=.42;
+   ambient.color.set(time.hemiSky);ambient.groundColor.set(time.hemiGround);ambient.intensity=time.hemiI*(1.28+.15*cloud);
    rim.position.copy(dir).multiplyScalar(-40).setY(14).add(p);rim.color.set(time.rim);rim.intensity=time.rimI*(1-cloud*.6);fill.position.set(p.x+30,p.y+20,p.z+40);fill.color.set(time.fill);fill.intensity=time.fillI;
    exposure=time.exposure*atm.exposure;lampColor=0xffc06a;lampI=1.5+7.5*Math.max(night,cloud*.4);haloI=Math.max(time.halo,cloud*.35);glowI=time.glow+cloud*1.2;motesI=time.flies*(1-weather.rain);
    for(const m of windowMats){m.emissive.copy(m.userData.baseWindow).lerp(warmWindow,Math.max(night,cloud*.5));m.emissiveIntensity=1+night*1.6;}
@@ -420,7 +435,7 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
  const followTarget=v(0,0,0);
  function outsideControls(){controls.minDistance=4.5;controls.maxDistance=horse.state==='mounted'?40:34;controls.minPolarAngle=.2;controls.maxPolarAngle=1.48;}
  function insideControls(){controls.minDistance=13;controls.maxDistance=36;controls.minPolarAngle=.36;controls.maxPolarAngle=1.24;}
- function followPose(dist=horse.state==='mounted'?14:11,up=.42){const p=player.g.position,t=v(p.x,p.y+(horse.state==='mounted'?2.2:1.4),p.z),back=v(-Math.sin(heading),0,-Math.cos(heading));return {pos:t.clone().addScaledVector(back,dist*Math.cos(up)).setY(t.y+dist*Math.sin(up)),target:t};}
+ function followPose(dist=horse.state==='mounted'?14:11,up=.30){const p=player.g.position,t=v(p.x,p.y+(horse.state==='mounted'?2.2:1.4),p.z),back=v(-Math.sin(heading),0,-Math.cos(heading));return {pos:t.clone().addScaledVector(back,dist*Math.cos(up)).setY(t.y+dist*Math.sin(up)),target:t};}
  function roomPose(entry){return entry?{pos:v(1.2,2.4,13.5),target:v(0,1.6,2.5)}:{pos:v(14,13,19),target:v(0,1.5,-.8)};}
  function setPose(pose){camera.position.copy(pose.pos);controls.target.copy(pose.target);followTarget.copy(pose.target);controls.update();}
  // Fade out (with a short camera push), run the swap, then ease the camera into the new view while fading in.
@@ -493,6 +508,8 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
   else{r.speed=0;tickCare(r,dt);r.stamina=Math.min(100,r.stamina+3*dt);syncBond(r);
    if(r.whistle>0){const p=player.g.position,dx=p.x-r.x,dz=p.z-r.z,d=Math.hypot(dx,dz);if(d>1.6){r.x+=dx/d*3.1*dt;r.z+=dz/d*3.1*dt;r.heading=Math.atan2(dx,dz);r.speed=3.1;}else{r.speed=0;r.whistle=0;}}}
   const pose=advanceMotion(horse.motion,r,dt,groundAt);horse.phase=pose.phase;
+  if(riding&&!r.air&&r.speed>3.2){for(const i of pose.contacts){const f=pose.feet[i];hoofDust.spawn(f.x,f.y,f.z,Math.round(2+(pose.impact||.2)*4+(pose.gait>=1?3:0)),.85+pose.gait*.18,r.heading);}}
+  hoofDust.update(dt);
   const gy=groundAt(r.x,r.z);h.root.position.set(r.x,gy+r.vertical,r.z);h.root.rotation.y=r.heading;h.update(pose.gait,pose.phase,r.speed,r.air,steer,riding,{motion:pose,saddled:r.saddled});h.root.updateMatrixWorld(true);
   const saddle=h.saddlePoint?.()??h.root.localToWorld(v(0,h.saddleY,-.13)),rider=horse.rider;
   if(horse.state==='mounting'||horse.state==='dismounting'){horse.t+=dt;const t=clamp(horse.t/1.1,0,1),up=horse.state==='mounting',u=smooth(up?t:1-t,.1,.95),side=h.root.localToWorld(v(-.78,.9,-.1));side.y=groundAt(side.x,side.z)+.9;
@@ -547,17 +564,18 @@ export async function open3D({getState,saveFind,onAction,onClose,getObjective}){
  const blur=()=>keys.clear();window.addEventListener('keydown',keydown,true);window.addEventListener('keyup',keyup,true);window.addEventListener('blur',blur);
  host.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-move]');if(b){b.setPointerCapture(e.pointerId);keys.add(b.dataset.move);target=null;e.preventDefault();}});
  for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,e=>{const b=e.target.closest('[data-move]');if(b)keys.delete(b.dataset.move);});
- host.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.location)travelTo(OW.locationById(b.dataset.location));else if(b.id==='w3-interact')doInteract();else if(b.id==='w3-close')close();else if(b.id==='w3-time')cycleTime();else if(b.id==='w3-credits'){const credits=document.createElement('dialog');credits.className='world3d-credits';credits.innerHTML='<h2>Asset credits</h2><p>Starborn HD cottage, rooms and props: Ruby, reused with permission.</p><p><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> models (scaled and placed in our scenes):</p><ul><li><a href="https://sketchfab.com/3d-models/stage-cafeteria-vintage-80-7c3a976cc97547d2a651b2f1ce270e67" target="_blank" rel="noopener">Stage Cafeteria Vintage 80</a> by heyisah78.</li><li><a href="https://sketchfab.com/3d-models/free-quick-terrain-test-b0ad92e85bf242d9bf24009a40b4e4d2" target="_blank" rel="noopener">Quick Terrain Test</a> by Kris Teper.</li><li><a href="https://sketchfab.com/3d-models/sandwich-assembly-2ee0a6ea4b7547ad9ced7ec5aade37c9" target="_blank" rel="noopener">Sandwich Assembly</a> by charalamboscharalambous8.</li></ul><p>Three.js — MIT licence.</p><button>Close</button>';host.append(credits);credits.querySelector('button').onclick=()=>credits.close();credits.onclose=()=>credits.remove();credits.showModal();}});
+ host.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.location)travelTo(OW.locationById(b.dataset.location));else if(b.id==='w3-interact')doInteract();else if(b.id==='w3-close')close();else if(b.id==='w3-time')cycleTime();else if(b.id==='w3-credits'){const credits=document.createElement('dialog');credits.className='world3d-credits';credits.innerHTML='<h2>Asset credits</h2><p>Starborn HD cottage, rooms and props: Ruby, reused with permission.</p><p><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> models (scaled and placed in our scenes):</p><ul><li><a href="https://sketchfab.com/3d-models/stage-cafeteria-vintage-80-7c3a976cc97547d2a651b2f1ce270e67" target="_blank" rel="noopener">Stage Cafeteria Vintage 80</a> by heyisah78.</li><li><a href="https://sketchfab.com/3d-models/free-quick-terrain-test-b0ad92e85bf242d9bf24009a40b4e4d2" target="_blank" rel="noopener">Quick Terrain Test</a> by Kris Teper.</li><li><a href="https://sketchfab.com/3d-models/sandwich-assembly-2ee0a6ea4b7547ad9ced7ec5aade37c9" target="_blank" rel="noopener">Sandwich Assembly</a> by charalamboscharalambous8.</li></ul><p>KayKit Forest Nature Pack rocks, grass and bushes by <a href="https://kaylousberg.com" target="_blank" rel="noopener">Kay Lousberg</a>, CC0. Recoloured for Australian bush tones. Gum trees, hills and ground maps are original.</p><p>Three.js — MIT licence.</p><button>Close</button>';host.append(credits);credits.querySelector('button').onclick=()=>credits.close();credits.onclose=()=>credits.remove();credits.showModal();}});
  function close(){if(closed)return;closed=true;cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener('keydown',keydown,true);window.removeEventListener('keyup',keyup,true);window.removeEventListener('blur',blur);controls.dispose();
   for(const c of [...chunks.values()])dropChunk(c);dispose(scene);for(const p of modelCache.values())p.then(s=>s&&dispose(s));for(const part of [...(scatterRes.pine||[]),...(scatterRes.rock||[]),...(scatterRes.lantern||[])])part.geometry.dispose();
   renderer.dispose();renderer.forceContextLoss();guide.close();host.remove();document.body.style.overflow=oldOverflow;document.body.classList.remove('exploring-3d');window.dispatchEvent(new CustomEvent('gums:compass',{detail:null}));onClose?.();}
  // ---------- build the world ----------
  async function build(){
   $('w3-load').textContent='Shaping the valley…';
-  const [pine,rock,lantern]=await Promise.all(['tree_pine.glb','rock_cluster.glb','lantern_post.glb'].map(loadModel));if(closed)return;
+  const [pine,rock,lantern,kit]=await Promise.all(['tree_pine.glb','rock_cluster.glb','lantern_post.glb','kaykit_bushland.glb'].map(loadModel));if(closed)return;
+  if(kit)scatterRes.kit=kitParts(kit);
   // Instanced copies get their own materials, with sway tuned to the baked (normalised) geometry.
   const sway=(parts,fn)=>parts.forEach(p=>{const one=m=>{const c=m.clone();fn(c,p.geometry);return c;};p.material=Array.isArray(p.material)?p.material.map(one):one(p.material);});
-  if(pine){scatterRes.pine=templateParts(pine,{height:9});sway(scatterRes.pine,m=>applyWindSway(m,{base:9*.22,scale:1/(9*.78),amp:.3,speed:.9}));}
+  if(pine){scatterRes.pine=templateParts(pine,{height:9});for(const part of scatterRes.pine){const mats=Array.isArray(part.material)?part.material:[part.material];for(const m of mats){if(m?.color)m.color.offsetHSL(.01,-.04,.1);if(m)m.roughness=Math.min(1,(m.roughness??.9)+.04);}}sway(scatterRes.pine,m=>applyWindSway(m,{base:9*.22,scale:1/(9*.78),amp:.3,speed:.9}));}
   if(rock){scatterRes.rock=templateParts(rock,{width:3});sway(scatterRes.rock,(m,g)=>{if(m.name==='foliage'){g.computeBoundingBox();const h=Math.max(.1,g.boundingBox.max.y);applyWindSway(m,{base:0,scale:1/h,amp:h*.018,speed:1.3});}});}
   if(lantern){processModel(lantern,'lantern_post.glb');scatterRes.lantern=templateParts(lantern,{width:.65});const t=new T.Group();for(const p of scatterRes.lantern)t.add(new T.Mesh(p.geometry,p.material));scatterRes.lanternGlow=glowClusters(t,.4)[0]?.pos.clone()??null;}
   buildRiver();buildWayfinding();buildLanterns();
